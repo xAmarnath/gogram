@@ -4,3 +4,6 @@
 *.txt
 _doc/*
 *.log
+_scratch/*
+*_test.go
+*_*_test.go

@@ -284,6 +284,11 @@ func (c *Client) setupMTProto(config ClientConfig) error {
 		OnMigration: func() {
 			c.InitialRequest()
 		},
+		OnNewSessionCreated: func() {
+			if d := c.dispatcher; d != nil && d.GetPts() != 0 {
+				c.dispatchInternal(func() { c.FetchDifference(d.GetPts(), 5000) })
+			}
+		},
 	}
 
 	if config.Proxy != nil {

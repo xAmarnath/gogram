@@ -6,7 +6,7 @@ import (
 
 const (
 	ApiVersion = 233
-	Version    = "v1.8.0-beta.15"
+	Version    = "v1.8.0-beta.16"
 
 	ModeAbridged           = "modeAbridged"
 	ModeFull               = "modeFull"

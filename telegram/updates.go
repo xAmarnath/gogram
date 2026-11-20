@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -531,6 +532,7 @@ type counterBox struct {
 	lastGapAt    time.Time
 	gapAttempt   uint64
 	gapFailures  uint
+	emptyStreak  int
 	onAdvance    func(int32)
 	schedule     func(func()) bool
 }
@@ -654,6 +656,33 @@ func (b *counterBox) forceSet(value int32) {
 	// After externally forcing the counter, try to flush any buffered updates that now fit.
 	b.flushLocked()
 	b.Unlock()
+}
+
+func (b *counterBox) resolveEmpty() {
+	b.Lock()
+	defer b.Unlock()
+	if len(b.pending) == 0 {
+		b.emptyStreak = 0
+		return
+	}
+	if b.emptyStreak++; b.emptyStreak < 2 {
+		return
+	}
+	b.emptyStreak = 0
+	next := int32(math.MaxInt32)
+	for _, list := range b.pending {
+		for _, item := range list {
+			next = min(next, max(item.counter-item.count, 0))
+		}
+	}
+	if next > b.current {
+		if b.logger != nil {
+			b.logger.Debug("counterBox=%s empty difference with gap %d..%d; skipping", b.name, b.current, next)
+		}
+		b.current = next
+		b.recordAdvance(next)
+	}
+	b.flushLocked()
 }
 
 func (b *counterBox) currentValue() int32 {
@@ -3634,13 +3663,8 @@ func (c *Client) fetchDifference(fromPts int32, limit int32, request func(contex
 		case *UpdatesDifferenceEmpty:
 			c.dispatcher.SetDate(u.Date)
 			c.dispatcher.SetSeq(u.Seq)
-			qts := c.dispatcher.globalQtsBox
-			qts.Lock()
-			current, pending := qts.current, qts.pendingCount
-			qts.Unlock()
-			if pending > 0 {
-				c.Log.Debug("difference empty with unresolved qts gap (qts=%d, pending=%d); retrying with backoff", current, pending)
-			}
+			c.dispatcher.globalPtsBox.resolveEmpty()
+			c.dispatcher.globalQtsBox.resolveEmpty()
 			return
 
 		case *UpdatesDifferenceObj:
