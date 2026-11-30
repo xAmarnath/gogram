@@ -1778,7 +1778,15 @@ func (m *MTProto) readMsg(ctx context.Context) error {
 	if err != nil {
 		var e transport.ErrCode
 		if errors.As(err, &e) {
-			return &ErrResponseCode{Code: int64(e)}
+			// -404 (auth key invalid) is handled specially in the read loop;
+			// every other transport-level rejection (e.g. -429 flood, -444
+			// invalid DC) is a hard connection failure and must be surfaced as
+			// such, otherwise the in-flight request silently hangs until its
+			// context deadline expires.
+			if e == -404 {
+				return &ErrResponseCode{Code: int64(e)}
+			}
+			return &transportReadError{transport: t, cause: e}
 		}
 		return &transportReadError{transport: t, cause: err}
 	}
