@@ -1769,13 +1769,14 @@ type CommunityFull struct {
 	About                   string
 	ChatPhoto               Photo
 	LinkedPeers             []*CommunityPeer
-	AdminsCount             int32 `tl:"flag:1"`
-	KickedCount             int32 `tl:"flag:2"`
-	PeerLinkRequestsPending int32 `tl:"flag:0"`
+	NotifySettings          *PeerNotifySettings `tl:"flag:3"`
+	AdminsCount             int32               `tl:"flag:1"`
+	KickedCount             int32               `tl:"flag:2"`
+	PeerLinkRequestsPending int32               `tl:"flag:0"`
 }
 
 func (*CommunityFull) CRC() uint32 {
-	return 0xcbb7a507
+	return 0x706702fb
 }
 
 func (*CommunityFull) FlagIndex() int {
@@ -2389,13 +2390,14 @@ type DraftMessageObj struct {
 	Entities      []MessageEntity `tl:"flag:3"`
 	Media         InputMedia      `tl:"flag:5"`
 	Date          int32
-	Effect        int64          `tl:"flag:7"`
-	SuggestedPost *SuggestedPost `tl:"flag:8"`
-	RichMessage   *RichMessage   `tl:"flag:9"`
+	Effect        int64                `tl:"flag:7"`
+	SuggestedPost *SuggestedPost       `tl:"flag:8"`
+	RichMessage   *RichMessage         `tl:"flag:9"`
+	AiStyle       *InputAiComposeStyle `tl:"flag:10"`
 }
 
 func (*DraftMessageObj) CRC() uint32 {
-	return 0x60fe3294
+	return 0x9cb1d4fa
 }
 
 func (*DraftMessageObj) FlagIndex() int {
@@ -2406,11 +2408,12 @@ func (*DraftMessageObj) ImplementsDraftMessage() {}
 
 // Empty draft
 type DraftMessageEmpty struct {
-	Date int32 `tl:"flag:0"` // When was the draft last updated
+	Date    int32                `tl:"flag:0"`
+	AiStyle *InputAiComposeStyle `tl:"flag:1"`
 }
 
 func (*DraftMessageEmpty) CRC() uint32 {
-	return 0x1b0c841a
+	return 0x22c44bc8
 }
 
 func (*DraftMessageEmpty) FlagIndex() int {
@@ -6325,6 +6328,16 @@ func (*MessageActionBotAllowed) FlagIndex() int {
 
 func (*MessageActionBotAllowed) ImplementsMessageAction() {}
 
+type MessageActionBotInvite struct {
+	InviterID int64
+}
+
+func (*MessageActionBotInvite) CRC() uint32 {
+	return 0xe509b17b
+}
+
+func (*MessageActionBotInvite) ImplementsMessageAction() {}
+
 type MessageActionChangeCommunity struct {
 	CommunityID int64 `tl:"flag:0"`
 }
@@ -6669,15 +6682,16 @@ func (*MessageActionGiveawayResults) FlagIndex() int {
 func (*MessageActionGiveawayResults) ImplementsMessageAction() {}
 
 type MessageActionGramTransfer struct {
-	CommentEncrypted bool `tl:"flag:1,encoded_in_bitflags"`
-	Amount           int64
-	PeerAddress      string
-	TransactionID    string
-	Comment          string `tl:"flag:0"`
+	CommentEncrypted   bool `tl:"flag:1,encoded_in_bitflags"`
+	Amount             int64
+	PeerAddress        string
+	TransactionID      string
+	Comment            string `tl:"flag:0"`
+	OnrampProviderName string `tl:"flag:2"`
 }
 
 func (*MessageActionGramTransfer) CRC() uint32 {
-	return 0x9329ea33
+	return 0x34f87469
 }
 
 func (*MessageActionGramTransfer) FlagIndex() int {
@@ -7086,6 +7100,34 @@ func (*MessageActionStarGift) FlagIndex() int {
 }
 
 func (*MessageActionStarGift) ImplementsMessageAction() {}
+
+type MessageActionStarGiftOnchainOffer struct {
+	Accepted     bool `tl:"flag:0,encoded_in_bitflags"`
+	Declined     bool `tl:"flag:1,encoded_in_bitflags"`
+	Cancelled    bool `tl:"flag:2,encoded_in_bitflags"`
+	Expired      bool `tl:"flag:3,encoded_in_bitflags"`
+	Settled      bool `tl:"flag:6,encoded_in_bitflags"`
+	Buyer        bool `tl:"flag:7,encoded_in_bitflags"`
+	Cancelling   bool `tl:"flag:8,encoded_in_bitflags"`
+	OfferID      int64
+	Gift         StarGift
+	Amount       int64
+	FeeBps       int32
+	ExpiresAt    int32
+	OfferAddress string
+	BuyerRefund  int64 `tl:"flag:4"`
+	Fine         int64 `tl:"flag:5"`
+}
+
+func (*MessageActionStarGiftOnchainOffer) CRC() uint32 {
+	return 0x444a6568
+}
+
+func (*MessageActionStarGiftOnchainOffer) FlagIndex() int {
+	return 0
+}
+
+func (*MessageActionStarGiftOnchainOffer) ImplementsMessageAction() {}
 
 // Contains an offer to purchase a collectible gift
 type MessageActionStarGiftPurchaseOffer struct {
@@ -8491,12 +8533,17 @@ func (*PageBlockBlockquote) FlagIndex() int {
 func (*PageBlockBlockquote) ImplementsPageBlock() {}
 
 type PageBlockBlockquoteBlocks struct {
-	Blocks  []PageBlock
-	Caption RichText
+	Collapsed bool `tl:"flag:0,encoded_in_bitflags"`
+	Blocks    []PageBlock
+	Caption   RichText
 }
 
 func (*PageBlockBlockquoteBlocks) CRC() uint32 {
-	return 0xe6e47c4
+	return 0x2613f896
+}
+
+func (*PageBlockBlockquoteBlocks) FlagIndex() int {
+	return 0
 }
 
 func (*PageBlockBlockquoteBlocks) ImplementsPageBlock() {}
@@ -11236,37 +11283,42 @@ func (*StarGiftObj) ImplementsStarGift() {}
 
 // Represents a collectible star gift
 type StarGiftUnique struct {
-	RequirePremium      bool                `tl:"flag:6,encoded_in_bitflags"`  // This gift can only be bought by users with a Premium subscription.
-	ResaleTonOnly       bool                `tl:"flag:7,encoded_in_bitflags"`  // Whether the gift can be bought only using Grams.
-	ThemeAvailable      bool                `tl:"flag:9,encoded_in_bitflags"`  // A chat theme associated to this gift is available
-	Burned              bool                `tl:"flag:14,encoded_in_bitflags"` // This gift was already used as an ingredient for crafting another collectible gift.
-	Crafted             bool                `tl:"flag:15,encoded_in_bitflags"` // This collectible gift was obtained by crafting, not by upgrading a regular gift.
-	ID                  int64               // Unique identifier of this collectible gift.
-	GiftID              int64               // ID of the regular gift from which this gift was upgraded (all collectible gifts upgraded from the same gift will have the same `gift_id`, with different attributes).
-	Title               string              // Collectible title.
-	Slug                string              // Slug that can be used to create a collectible gift deep link, or elsewhere in the API where a collectible slug is accepted.
-	Num                 int32               // Unique identifier of this collectible gift among all (already upgraded) collectible gifts of the same type.
-	OwnerID             Peer                `tl:"flag:0"` // The owner of the gift.
-	OwnerName           string              `tl:"flag:1"` // The name of the owner if neither `owner_id` nor `owner_address` are set.
-	OwnerAddress        string              `tl:"flag:2"` // For NFTs on the TON blockchain, contains the address of the owner (append it to the ton_blockchain_explorer_url client configuration value to obtain a link with information about the address).
-	Attributes          []StarGiftAttribute // Collectible attributes
-	AvailabilityIssued  int32               // Total number of gifts of the same type that were upgraded to a collectible gift.
-	AvailabilityTotal   int32               // Total number of gifts of the same type that can be upgraded or were already upgraded to a collectible gift.
-	GiftAddress         string              `tl:"flag:3"`  // For NFTs on the TON blockchain, contains the address of the NFT (append it to the ton_blockchain_explorer_url client configuration value to obtain a link with information about the address).
-	ResellAmount        []StarsAmount       `tl:"flag:4"`  // Resale price of the gift.
-	ReleasedBy          Peer                `tl:"flag:5"`  // This gift was released by the specified peer.
-	ValueAmount         int64               `tl:"flag:8"`  // Estimated price of the gift.
-	ValueCurrency       string              `tl:"flag:8"`  // Currency for the gift's estimated price.
-	ValueUsdAmount      int64               `tl:"flag:8"`  // Estimated price of the gift in USD cents.
-	ThemePeer           Peer                `tl:"flag:10"` // The current chat where the associated chat theme is installed, if any (gift-based themes can only be installed in one chat at a time).
-	PeerColor           PeerColor           `tl:"flag:11"` // Can contain a collectible message palette.
-	HostID              Peer                `tl:"flag:12"` // If set, the gift is currently hosted on the specified user or channel profile, while ownership remains with the TON wallet in `owner_address`.
-	OfferMinStars       int32               `tl:"flag:13"` // If set, you can send a purchase offer for this gift : the minimum offer price is specified in this flag.
-	CraftChancePermille int32               `tl:"flag:16"` // Success probability, per 1000, contributed by this gift when it is used for crafting.
+	RequirePremium      bool  `tl:"flag:6,encoded_in_bitflags"`
+	ResaleTonOnly       bool  `tl:"flag:7,encoded_in_bitflags"`
+	ThemeAvailable      bool  `tl:"flag:9,encoded_in_bitflags"`
+	Burned              bool  `tl:"flag:14,encoded_in_bitflags"`
+	Crafted             bool  `tl:"flag:15,encoded_in_bitflags"`
+	OnchainSale         bool  `tl:"flag:17,encoded_in_bitflags"`
+	FixedSale           bool  `tl:"flag:19,encoded_in_bitflags"`
+	MySale              bool  `tl:"flag:21,encoded_in_bitflags"`
+	OfferMinAmount      int64 `tl:"flag:18"`
+	FeeBps              int32 `tl:"flag:20"`
+	ID                  int64
+	GiftID              int64
+	Title               string
+	Slug                string
+	Num                 int32
+	OwnerID             Peer   `tl:"flag:0"`
+	OwnerName           string `tl:"flag:1"`
+	OwnerAddress        string `tl:"flag:2"`
+	Attributes          []StarGiftAttribute
+	AvailabilityIssued  int32
+	AvailabilityTotal   int32
+	GiftAddress         string        `tl:"flag:3"`
+	ResellAmount        []StarsAmount `tl:"flag:4"`
+	ReleasedBy          Peer          `tl:"flag:5"`
+	ValueAmount         int64         `tl:"flag:8"`
+	ValueCurrency       string        `tl:"flag:8"`
+	ValueUsdAmount      int64         `tl:"flag:8"`
+	ThemePeer           Peer          `tl:"flag:10"`
+	PeerColor           PeerColor     `tl:"flag:11"`
+	HostID              Peer          `tl:"flag:12"`
+	OfferMinStars       int32         `tl:"flag:13"`
+	CraftChancePermille int32         `tl:"flag:16"`
 }
 
 func (*StarGiftUnique) CRC() uint32 {
-	return 0x85f0a9cd
+	return 0x87214192
 }
 
 func (*StarGiftUnique) FlagIndex() int {
@@ -12422,12 +12474,14 @@ func (*UpdateChannelReadMessagesContents) ImplementsUpdate() {}
 
 // There are new updates in the specified channel, the client must fetch them manually by invoking updates.getChannelDifference as specified in the documentation.
 type UpdateChannelTooLong struct {
-	ChannelID int64 // The channel
-	Pts       int32 `tl:"flag:0"` // The PTS.
+	ChannelID   int64
+	Pts         int32 `tl:"flag:0"`
+	LastMsgID   int32 `tl:"flag:1"`
+	LastMsgDate int32 `tl:"flag:1"`
 }
 
 func (*UpdateChannelTooLong) CRC() uint32 {
-	return 0x108d941f
+	return 0xf4e4e5a
 }
 
 func (*UpdateChannelTooLong) FlagIndex() int {
@@ -14850,6 +14904,130 @@ func (*WallPaperNoFile) FlagIndex() int {
 
 func (*WallPaperNoFile) ImplementsWallPaper() {}
 
+type WalletOnchainGiftAction interface {
+	tl.Object
+	ImplementsWalletOnchainGiftAction()
+}
+type WalletOnchainGiftActionBuy struct{}
+
+func (*WalletOnchainGiftActionBuy) CRC() uint32 {
+	return 0xf932b52d
+}
+
+func (*WalletOnchainGiftActionBuy) ImplementsWalletOnchainGiftAction() {}
+
+type WalletOnchainGiftActionChangePrice struct {
+	OldPrice int64 `tl:"flag:0"`
+	NewPrice int64
+}
+
+func (*WalletOnchainGiftActionChangePrice) CRC() uint32 {
+	return 0x480a59bd
+}
+
+func (*WalletOnchainGiftActionChangePrice) FlagIndex() int {
+	return 0
+}
+
+func (*WalletOnchainGiftActionChangePrice) ImplementsWalletOnchainGiftAction() {}
+
+type WalletOnchainGiftActionDelist struct{}
+
+func (*WalletOnchainGiftActionDelist) CRC() uint32 {
+	return 0x9a082f8e
+}
+
+func (*WalletOnchainGiftActionDelist) ImplementsWalletOnchainGiftAction() {}
+
+type WalletOnchainGiftActionOfferAccept struct {
+	Buyer               bool `tl:"flag:0,encoded_in_bitflags"`
+	OfferAddress        string
+	CounterpartyAddress string
+	Price               int64
+	ServiceFee          int64
+}
+
+func (*WalletOnchainGiftActionOfferAccept) CRC() uint32 {
+	return 0xf4d60e48
+}
+
+func (*WalletOnchainGiftActionOfferAccept) FlagIndex() int {
+	return 0
+}
+
+func (*WalletOnchainGiftActionOfferAccept) ImplementsWalletOnchainGiftAction() {}
+
+type WalletOnchainGiftActionOfferCancel struct {
+	OfferAddress        string
+	CounterpartyAddress string `tl:"flag:0"`
+	Price               int64  `tl:"flag:1"`
+	RefundAmount        int64
+	Fine                int64 `tl:"flag:2"`
+}
+
+func (*WalletOnchainGiftActionOfferCancel) CRC() uint32 {
+	return 0x65c8b78d
+}
+
+func (*WalletOnchainGiftActionOfferCancel) FlagIndex() int {
+	return 0
+}
+
+func (*WalletOnchainGiftActionOfferCancel) ImplementsWalletOnchainGiftAction() {}
+
+type WalletOnchainGiftActionOfferCreate struct {
+	OfferAddress        string
+	CounterpartyAddress string `tl:"flag:0"`
+	Price               int64
+	Amount              int64
+	ServiceFee          int64
+	ExpiresAt           int32 `tl:"flag:1"`
+}
+
+func (*WalletOnchainGiftActionOfferCreate) CRC() uint32 {
+	return 0xe50fd20e
+}
+
+func (*WalletOnchainGiftActionOfferCreate) FlagIndex() int {
+	return 0
+}
+
+func (*WalletOnchainGiftActionOfferCreate) ImplementsWalletOnchainGiftAction() {}
+
+type WalletOnchainGiftActionOfferDecline struct {
+	OfferAddress        string
+	CounterpartyAddress string `tl:"flag:0"`
+	Price               int64  `tl:"flag:1"`
+	RefundAmount        int64
+}
+
+func (*WalletOnchainGiftActionOfferDecline) CRC() uint32 {
+	return 0xc5a854ec
+}
+
+func (*WalletOnchainGiftActionOfferDecline) FlagIndex() int {
+	return 0
+}
+
+func (*WalletOnchainGiftActionOfferDecline) ImplementsWalletOnchainGiftAction() {}
+
+type WalletOnchainGiftActionOfferExpire struct {
+	OfferAddress        string
+	CounterpartyAddress string `tl:"flag:0"`
+	Price               int64  `tl:"flag:1"`
+	RefundAmount        int64
+}
+
+func (*WalletOnchainGiftActionOfferExpire) CRC() uint32 {
+	return 0xda858ed0
+}
+
+func (*WalletOnchainGiftActionOfferExpire) FlagIndex() int {
+	return 0
+}
+
+func (*WalletOnchainGiftActionOfferExpire) ImplementsWalletOnchainGiftAction() {}
+
 type WalletState interface {
 	tl.Object
 	ImplementsWalletState()
@@ -14921,6 +15099,16 @@ func (*WalletTransactionPeerChannel) FlagIndex() int {
 }
 
 func (*WalletTransactionPeerChannel) ImplementsWalletTransactionPeer() {}
+
+type WalletTransactionPeerOnchainGift struct {
+	Action WalletOnchainGiftAction
+}
+
+func (*WalletTransactionPeerOnchainGift) CRC() uint32 {
+	return 0x4af4aff8
+}
+
+func (*WalletTransactionPeerOnchainGift) ImplementsWalletTransactionPeer() {}
 
 type WalletTransactionPeerOnramp struct {
 	Address      string
@@ -16577,14 +16765,19 @@ type MessagesDialogs interface {
 
 // Full list of chats with messages and auxiliary data.
 type MessagesDialogsObj struct {
-	Dialogs  []Dialog  // List of chats
-	Messages []Message // List of last messages from each chat
-	Chats    []Chat    // List of groups mentioned in the chats
-	Users    []User    // List of users mentioned in messages and groups
+	Topics   []ForumTopic `tl:"flag:0"`
+	Dialogs  []Dialog
+	Messages []Message
+	Chats    []Chat
+	Users    []User
 }
 
 func (*MessagesDialogsObj) CRC() uint32 {
-	return 0x15ba6c40
+	return 0x2dfdd993
+}
+
+func (*MessagesDialogsObj) FlagIndex() int {
+	return 0
 }
 
 func (*MessagesDialogsObj) ImplementsMessagesDialogs() {}
@@ -16602,15 +16795,20 @@ func (*MessagesDialogsNotModified) ImplementsMessagesDialogs() {}
 
 // Incomplete list of dialogs with messages and auxiliary data.
 type MessagesDialogsSlice struct {
-	Count    int32     // Total number of dialogs
-	Dialogs  []Dialog  // List of dialogs
-	Messages []Message // List of last messages from dialogs
-	Chats    []Chat    // List of chats mentioned in dialogs
-	Users    []User    // List of users mentioned in messages and chats
+	Count    int32
+	Topics   []ForumTopic `tl:"flag:0"`
+	Dialogs  []Dialog
+	Messages []Message
+	Chats    []Chat
+	Users    []User
 }
 
 func (*MessagesDialogsSlice) CRC() uint32 {
-	return 0x71e094f3
+	return 0xd1747044
+}
+
+func (*MessagesDialogsSlice) FlagIndex() int {
+	return 0
 }
 
 func (*MessagesDialogsSlice) ImplementsMessagesDialogs() {}
@@ -17526,6 +17724,43 @@ func (*PaymentsStarGiftCollectionsNotModified) CRC() uint32 {
 
 func (*PaymentsStarGiftCollectionsNotModified) ImplementsPaymentsStarGiftCollections() {}
 
+type PaymentsStarGiftOnchainSalePayload interface {
+	tl.Object
+	ImplementsPaymentsStarGiftOnchainSalePayload()
+}
+type PaymentsStarGiftOnchainFixedSalePayload struct {
+	SaleAddress     string
+	Messages        []*PaymentsStarGiftOnchainOfferTxMessage
+	GaslessMessages []*PaymentsStarGiftOnchainOfferTxMessage `tl:"flag:0"`
+}
+
+func (*PaymentsStarGiftOnchainFixedSalePayload) CRC() uint32 {
+	return 0x82f9c2b7
+}
+
+func (*PaymentsStarGiftOnchainFixedSalePayload) FlagIndex() int {
+	return 0
+}
+
+func (*PaymentsStarGiftOnchainFixedSalePayload) ImplementsPaymentsStarGiftOnchainSalePayload() {}
+
+type PaymentsStarGiftOnchainSalePayloadObj struct {
+	GaslessAvailable bool `tl:"flag:0,encoded_in_bitflags"`
+	NftAddress       string
+	Amount           int64
+	Payload          []byte
+}
+
+func (*PaymentsStarGiftOnchainSalePayloadObj) CRC() uint32 {
+	return 0x3d1356f0
+}
+
+func (*PaymentsStarGiftOnchainSalePayloadObj) FlagIndex() int {
+	return 0
+}
+
+func (*PaymentsStarGiftOnchainSalePayloadObj) ImplementsPaymentsStarGiftOnchainSalePayload() {}
+
 type PaymentsStarGifts interface {
 	tl.Object
 	ImplementsPaymentsStarGifts()
@@ -17659,17 +17894,18 @@ type UpdatesChannelDifference interface {
 
 // The new updates
 type UpdatesChannelDifferenceObj struct {
-	Final        bool      `tl:"flag:0,encoded_in_bitflags"` // Whether there are more updates to be fetched using getDifference, starting from the provided `pts`
-	Pts          int32     // The PTS from which to start getting updates the next time
-	Timeout      int32     `tl:"flag:1"` // Clients are supposed to refetch the channel difference after timeout seconds have elapsed, if the user is currently viewing the chat
-	NewMessages  []Message // New messages
-	OtherUpdates []Update  // Other updates
-	Chats        []Chat    // Chats
-	Users        []User    // Users
+	Final        bool `tl:"flag:0,encoded_in_bitflags"`
+	Pts          int32
+	Timeout      int32        `tl:"flag:1"`
+	Topics       []ForumTopic `tl:"flag:2"`
+	NewMessages  []Message
+	OtherUpdates []Update
+	Chats        []Chat
+	Users        []User
 }
 
 func (*UpdatesChannelDifferenceObj) CRC() uint32 {
-	return 0x2064674e
+	return 0xd29de13d
 }
 
 func (*UpdatesChannelDifferenceObj) FlagIndex() int {
@@ -17697,16 +17933,17 @@ func (*UpdatesChannelDifferenceEmpty) ImplementsUpdatesChannelDifference() {}
 
 // The passed `pts` is too old: one or more updates starting from the specified PTS were deleted from the message box of this channel.
 type UpdatesChannelDifferenceTooLong struct {
-	Final    bool      `tl:"flag:0,encoded_in_bitflags"` // Whether there are more updates that must be fetched (always set)
-	Timeout  int32     `tl:"flag:1"`                     // Clients are supposed to refetch the channel difference after timeout seconds have elapsed
-	Dialog   Dialog    // Dialog containing the latest PTS that can be used to reset the channel state
-	Messages []Message // The latest messages (not starting from the passed `pts`, just the latest messages).
-	Chats    []Chat    // Chats from messages
-	Users    []User    // Users from messages
+	Final    bool         `tl:"flag:0,encoded_in_bitflags"`
+	Timeout  int32        `tl:"flag:1"`
+	Topics   []ForumTopic `tl:"flag:2"`
+	Dialog   Dialog
+	Messages []Message
+	Chats    []Chat
+	Users    []User
 }
 
 func (*UpdatesChannelDifferenceTooLong) CRC() uint32 {
-	return 0xa4bcc6fe
+	return 0x15b37781
 }
 
 func (*UpdatesChannelDifferenceTooLong) FlagIndex() int {
@@ -17722,16 +17959,21 @@ type UpdatesDifference interface {
 
 // Full list of occurred events.
 type UpdatesDifferenceObj struct {
-	NewMessages          []Message          // List of new messages
-	NewEncryptedMessages []EncryptedMessage // List of new encrypted secret chat messages
-	OtherUpdates         []Update           // List of updates
-	Chats                []Chat             // List of chats mentioned in events
-	Users                []User             // List of users mentioned in events
-	State                *UpdatesState      // Current state
+	Topics               []ForumTopic `tl:"flag:0"`
+	NewMessages          []Message
+	NewEncryptedMessages []EncryptedMessage
+	OtherUpdates         []Update
+	Chats                []Chat
+	Users                []User
+	State                *UpdatesState
 }
 
 func (*UpdatesDifferenceObj) CRC() uint32 {
-	return 0xf49ca0
+	return 0xb78fca40
+}
+
+func (*UpdatesDifferenceObj) FlagIndex() int {
+	return 0
 }
 
 func (*UpdatesDifferenceObj) ImplementsUpdatesDifference() {}
@@ -17750,16 +17992,21 @@ func (*UpdatesDifferenceEmpty) ImplementsUpdatesDifference() {}
 
 // Incomplete list of occurred events.
 type UpdatesDifferenceSlice struct {
-	NewMessages          []Message          // List of new messages
-	NewEncryptedMessages []EncryptedMessage // New messages from the encrypted event sequence
-	OtherUpdates         []Update           // List of updates
-	Chats                []Chat             // List of chats mentioned in events
-	Users                []User             // List of users mentioned in events
-	IntermediateState    *UpdatesState      // Intermediary state
+	Topics               []ForumTopic `tl:"flag:0"`
+	NewMessages          []Message
+	NewEncryptedMessages []EncryptedMessage
+	OtherUpdates         []Update
+	Chats                []Chat
+	Users                []User
+	IntermediateState    *UpdatesState
 }
 
 func (*UpdatesDifferenceSlice) CRC() uint32 {
-	return 0xa8fb1981
+	return 0x7c52f53
+}
+
+func (*UpdatesDifferenceSlice) FlagIndex() int {
+	return 0
 }
 
 func (*UpdatesDifferenceSlice) ImplementsUpdatesDifference() {}
