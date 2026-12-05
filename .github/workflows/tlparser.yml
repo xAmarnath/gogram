@@ -9,6 +9,9 @@ on:
   schedule:
         - cron: '0 */3 * * *'
 
+permissions:
+  contents: write
+
 jobs:
 
   build:
@@ -28,6 +31,7 @@ jobs:
       run: gofmt -l -s -w .
 
     - uses: stefanzweifel/git-auto-commit-action@v5
+      if: github.event_name != 'pull_request'
       with:
         commit_message: "tlgen: update TL schema files"
         commit_options: "--no-verify"
