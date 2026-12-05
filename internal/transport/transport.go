@@ -7,10 +7,12 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"sync"
 
 	"github.com/xAmarnath/gogram/internal/encoding/tl"
 	"github.com/xAmarnath/gogram/internal/mode"
 	"github.com/xAmarnath/gogram/internal/mtproto/messages"
+	"github.com/xAmarnath/gogram/internal/utils"
 )
 
 type Transport interface {
@@ -23,10 +25,16 @@ type HTTPLike interface {
 	IsHTTP() bool
 }
 
+type PreparedWriter interface {
+	PrepareMessage(messages.Common, int32) ([]byte, error)
+	WritePrepared([]byte) error
+}
+
 type transport struct {
-	conn Conn
-	mode Mode
-	m    messages.MessageInformator
+	conn    Conn
+	mode    Mode
+	m       messages.MessageInformator
+	writeMu sync.Mutex
 }
 
 func NewTransport(m messages.MessageInformator, conn ConnConfig, modeVariant mode.Variant) (Transport, error) {
@@ -84,28 +92,45 @@ func (t *transport) Close() error {
 }
 
 func (t *transport) WriteMsg(msg messages.Common, seqNo int32) error {
+	data, err := t.PrepareMessage(msg, seqNo)
+	if err != nil {
+		return err
+	}
+	return t.WritePrepared(data)
+}
+
+func (t *transport) PrepareMessage(msg messages.Common, seqNo int32) ([]byte, error) {
+	return prepareMessage(t.m, msg, seqNo)
+}
+
+func prepareMessage(client messages.MessageInformator, msg messages.Common, seqNo int32) ([]byte, error) {
 	var data []byte
 	switch message := msg.(type) {
 	case *messages.Unencrypted:
 		if message == nil {
-			return fmt.Errorf("nil unencrypted message")
+			return nil, fmt.Errorf("nil unencrypted message")
 		}
-		data, _ = message.Serialize(t.m)
+		data, _ = message.Serialize(client)
 
 	case *messages.Encrypted:
 		if message == nil {
-			return fmt.Errorf("nil encrypted message")
+			return nil, fmt.Errorf("nil encrypted message")
 		}
 		var err error
-		data, err = message.Serialize(t.m, seqNo)
+		data, err = message.Serialize(client, seqNo)
 		if err != nil {
-			return fmt.Errorf("serializing message: %w", err)
+			return nil, fmt.Errorf("serializing message: %w", err)
 		}
 
 	default:
-		return fmt.Errorf("supported only mtproto predefined messages, got %T", msg)
+		return nil, fmt.Errorf("supported only mtproto predefined messages, got %T", msg)
 	}
+	return data, nil
+}
 
+func (t *transport) WritePrepared(data []byte) error {
+	t.writeMu.Lock()
+	defer t.writeMu.Unlock()
 	err := t.mode.WriteMsg(data)
 	if err != nil {
 		return fmt.Errorf("sending request: %w", err)
@@ -114,7 +139,9 @@ func (t *transport) WriteMsg(msg messages.Common, seqNo int32) error {
 }
 
 func (t *transport) ReadMsg() (messages.Common, error) {
-	data, err := t.mode.ReadMsg()
+	buffer := utils.AcquireBuffer(1024)
+	defer buffer.Release()
+	data, err := t.mode.ReadMsg(buffer)
 	if err != nil {
 		switch err {
 		case io.EOF, context.Canceled:
@@ -131,7 +158,8 @@ func (t *transport) ReadMsg() (messages.Common, error) {
 
 	var msg messages.Common
 	if isPacketEncrypted(data) {
-		msg, err = messages.DeserializeEncrypted(data, messages.AuthKeyForPacket(t.m, data))
+		key, hash := messages.AuthKeyForPacket(t.m, data)
+		msg, err = messages.DeserializeEncrypted(data, key, hash)
 	} else {
 		msg, err = messages.DeserializeUnencrypted(data)
 	}

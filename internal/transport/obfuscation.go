@@ -8,9 +8,11 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"fmt"
+	"github.com/xAmarnath/gogram/internal/utils"
 	"io"
 	"net"
 	"slices"
+	"sync"
 	"time"
 
 	"errors"
@@ -19,9 +21,11 @@ import (
 // obfuscatedConn wraps a connection with AES-256-CTR obfuscation
 // needed for websocket connections and MTProxy support
 type obfuscatedConn struct {
-	conn      io.ReadWriteCloser
-	encryptor cipher.Stream
-	decryptor cipher.Stream
+	conn            io.ReadWriteCloser
+	encryptor       cipher.Stream
+	decryptor       cipher.Stream
+	readMu, writeMu sync.Mutex
+	writeErr        error
 }
 
 func NewObfuscatedConn(conn io.ReadWriteCloser, protocolID []byte) (*obfuscatedConn, error) {
@@ -125,19 +129,29 @@ func generateInitPayload(protocolID []byte) ([]byte, error) {
 }
 
 func (o *obfuscatedConn) Read(b []byte) (int, error) {
+	o.readMu.Lock()
+	defer o.readMu.Unlock()
 	n, err := o.conn.Read(b)
 	o.decryptor.XORKeyStream(b[:n], b[:n])
 	return n, err
 }
 
 func (o *obfuscatedConn) Write(b []byte) (int, error) {
-	encrypted := make([]byte, len(b))
+	o.writeMu.Lock()
+	defer o.writeMu.Unlock()
+	if o.writeErr != nil {
+		return 0, o.writeErr
+	}
+	buffer := utils.AcquireBuffer(len(b))
+	defer buffer.Release()
+	encrypted := buffer.Data
 	o.encryptor.XORKeyStream(encrypted, b)
 
 	n, err := o.conn.Write(encrypted)
 	if err == nil && n != len(encrypted) {
 		err = io.ErrShortWrite
 	}
+	o.writeErr = err
 	return n, err
 }
 

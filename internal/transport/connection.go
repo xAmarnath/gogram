@@ -4,17 +4,21 @@ package transport
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"strings"
+	"sync"
 	"time"
 )
 
 type tcpConn struct {
-	reader  *Reader
-	conn    net.Conn
-	timeout time.Duration
+	reader       *Reader
+	conn         net.Conn
+	timeout      time.Duration
+	readMu       sync.Mutex
+	readDeadline time.Time
 }
 
 func NewTCP(cfg TCPConnConfig) (Conn, bool, error) {
@@ -171,14 +175,29 @@ func (t *tcpConn) Write(b []byte) (int, error) {
 }
 
 func (t *tcpConn) Read(b []byte) (int, error) {
+	t.readMu.Lock()
+	defer t.readMu.Unlock()
+	deadline := time.Now().Add(t.timeout)
 	if t.timeout > 0 {
-		err := t.conn.SetReadDeadline(time.Now().Add(t.timeout))
-		if err != nil {
-			return 0, fmt.Errorf("setting read deadline: %w", err)
+		if t.readDeadline.IsZero() || !time.Now().Before(t.readDeadline) {
+			if err := t.conn.SetReadDeadline(deadline); err != nil {
+				return 0, fmt.Errorf("setting read deadline: %w", err)
+			}
+			t.readDeadline = deadline
 		}
 	}
 
 	n, err := t.reader.Read(b)
+	var timeout net.Error
+	if t.timeout > 0 && n < len(b) && errors.As(err, &timeout) && timeout.Timeout() && t.readDeadline.Before(deadline) && time.Now().Before(deadline) {
+		if setErr := t.conn.SetReadDeadline(deadline); setErr != nil {
+			return n, fmt.Errorf("setting read deadline: %w", setErr)
+		}
+		t.readDeadline = deadline
+		var more int
+		more, err = t.reader.Read(b[n:])
+		n += more
+	}
 	if err != nil {
 		if e, ok := err.(*net.OpError); ok {
 			if e.Err.Error() == "i/o timeout" {

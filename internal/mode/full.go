@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/xAmarnath/gogram/internal/utils"
 	"hash/crc32"
 	"io"
 )
@@ -24,7 +25,9 @@ func (m *full) WriteMsg(msg []byte) error {
 	}
 	msgLen := uint32(len(msg) + 12) // Header size is 12 bytes
 
-	buf := make([]byte, msgLen)
+	buffer := utils.AcquireBuffer(int(msgLen))
+	defer buffer.Release()
+	buf := buffer.Data
 	binary.LittleEndian.PutUint32(buf[0:4], msgLen)
 	binary.LittleEndian.PutUint32(buf[4:8], m.seqNo)
 	copy(buf[8:8+len(msg)], msg)
@@ -40,7 +43,7 @@ func (m *full) WriteMsg(msg []byte) error {
 	return nil
 }
 
-func (m *full) ReadMsg() ([]byte, error) {
+func (m *full) ReadMsg(buffer ...*utils.ByteBuffer) ([]byte, error) {
 	bsize := make([]byte, 4)
 	_, err := io.ReadFull(m.conn, bsize)
 	if err != nil {
@@ -52,7 +55,7 @@ func (m *full) ReadMsg() ([]byte, error) {
 		return nil, fmt.Errorf("invalid message size: %d", size)
 	}
 
-	buf := make([]byte, size)
+	buf := readStorage(size, buffer...)
 	_, err = io.ReadFull(m.conn, buf[4:])
 	if err != nil {
 		return nil, err

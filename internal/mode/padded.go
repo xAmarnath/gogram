@@ -3,12 +3,12 @@
 package mode
 
 import (
-	"crypto/rand"
 	"encoding/binary"
 	"fmt"
 	"io"
 
 	"github.com/xAmarnath/gogram/internal/encoding/tl"
+	"github.com/xAmarnath/gogram/internal/utils"
 )
 
 // paddedIntermediate implements the padded intermediate MTProto transport.
@@ -37,37 +37,23 @@ func (m *paddedIntermediate) WriteMsg(msg []byte) error {
 	}
 
 	// Choose random padding between 0..15 bytes
-	pad := make([]byte, 1)
-	if _, err := rand.Read(pad); err != nil {
+	var pad [16]byte
+	if err := utils.ReadRandomPadding(pad[:]); err != nil {
 		return err
 	}
 	padLen := int(pad[0] & 0x0F)
 
 	total := len(msg) + padLen
 
-	header := make([]byte, 4)
-	binary.LittleEndian.PutUint32(header, uint32(total))
-
-	if err := writeFrame(m.conn, header); err != nil {
-		return err
-	}
-	if err := writeFrame(m.conn, msg); err != nil {
-		return err
-	}
-	if padLen > 0 {
-		padding := make([]byte, padLen)
-		if _, err := rand.Read(padding); err != nil {
-			return err
-		}
-		if err := writeFrame(m.conn, padding); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	buffer := utils.AcquireBuffer(4 + total)
+	defer buffer.Release()
+	binary.LittleEndian.PutUint32(buffer.Data, uint32(total))
+	copy(buffer.Data[4:], msg)
+	copy(buffer.Data[4+len(msg):], pad[1:1+padLen])
+	return writeFrame(m.conn, buffer.Data)
 }
 
-func (m *paddedIntermediate) ReadMsg() ([]byte, error) {
+func (m *paddedIntermediate) ReadMsg(buffer ...*utils.ByteBuffer) ([]byte, error) {
 	lenBuf := make([]byte, 4)
 	n, err := io.ReadFull(m.conn, lenBuf)
 	if err != nil {
@@ -82,7 +68,7 @@ func (m *paddedIntermediate) ReadMsg() ([]byte, error) {
 		return nil, fmt.Errorf("invalid message size: %d", total)
 	}
 
-	buf := make([]byte, total)
+	buf := readStorage(total, buffer...)
 	if _, err := io.ReadFull(m.conn, buf); err != nil {
 		return nil, err
 	}

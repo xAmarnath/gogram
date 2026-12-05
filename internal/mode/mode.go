@@ -4,6 +4,7 @@ package mode
 
 import (
 	"fmt"
+	"github.com/xAmarnath/gogram/internal/utils"
 	"io"
 )
 
@@ -17,7 +18,7 @@ import (
 // announces its size in advance.
 type Mode interface {
 	WriteMsg([]byte) error // this is not same as the io.Writer
-	ReadMsg() ([]byte, error)
+	ReadMsg(...*utils.ByteBuffer) ([]byte, error)
 
 	// getModeAnnouncement returns announce byte sequence to other side
 	getModeAnnouncement() []byte
@@ -78,6 +79,13 @@ func initMode(v Variant, conn io.ReadWriter) (Mode, error) {
 }
 
 const maxMessageSize = 16 * 1024 * 1024
+
+func readStorage(size int, buffers ...*utils.ByteBuffer) []byte {
+	if len(buffers) == 0 || buffers[0] == nil {
+		return make([]byte, size)
+	}
+	return buffers[0].Resize(size)
+}
 
 func writeFrame(w io.Writer, b []byte) error {
 	n, err := w.Write(b)

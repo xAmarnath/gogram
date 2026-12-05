@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/xAmarnath/gogram/internal/encoding/tl"
+	"github.com/xAmarnath/gogram/internal/utils"
 )
 
 type intermediate struct {
@@ -26,12 +27,14 @@ func (m *intermediate) WriteMsg(msg []byte) error {
 	if len(msg) < 4 || len(msg) > maxMessageSize || len(msg)%4 != 0 {
 		return fmt.Errorf("invalid message size: %d", len(msg))
 	}
-	size := make([]byte, tl.WordLen)
-	binary.LittleEndian.PutUint32(size, uint32(len(msg)))
-	return writeFrame(m.conn, append(size, msg...))
+	buf := utils.AcquireBuffer(4 + len(msg))
+	defer buf.Release()
+	binary.LittleEndian.PutUint32(buf.Data, uint32(len(msg)))
+	copy(buf.Data[4:], msg)
+	return writeFrame(m.conn, buf.Data)
 }
 
-func (m *intermediate) ReadMsg() ([]byte, error) {
+func (m *intermediate) ReadMsg(buffer ...*utils.ByteBuffer) ([]byte, error) {
 	sizeBuf := make([]byte, tl.WordLen)
 	n, err := io.ReadFull(m.conn, sizeBuf)
 	if err != nil {
@@ -46,7 +49,7 @@ func (m *intermediate) ReadMsg() ([]byte, error) {
 		return nil, fmt.Errorf("invalid message size: %d", size)
 	}
 
-	msg := make([]byte, int(size))
+	msg := readStorage(int(size), buffer...)
 	n, err = io.ReadFull(m.conn, msg)
 	if err != nil {
 		return nil, err

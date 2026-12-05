@@ -13,7 +13,6 @@ import (
 	"errors"
 
 	ige "github.com/xAmarnath/gogram/internal/aes_ige"
-	"github.com/xAmarnath/gogram/internal/encoding/tl"
 	"github.com/xAmarnath/gogram/internal/utils"
 )
 
@@ -34,60 +33,67 @@ type Encrypted struct {
 	SessionID int64
 	SeqNo     int32
 	MsgKey    []byte
+	header    [24]byte // owned header storage for received messages
 }
 
 func (msg *Encrypted) Serialize(client MessageInformator, seqNo int32) ([]byte, error) {
-	if msg.AuthKey != nil {
-		client = packetInfo{key: msg.AuthKey, salt: msg.Salt, session: msg.SessionID, seq: seqNo}
+	key, keyHash, salt, session := msg.AuthKey, msg.AuthKeyHash, msg.Salt, msg.SessionID
+	if key == nil {
+		key = client.GetAuthKey()
+		salt, session = client.GetServerSalt(), client.GetSessionID()
+		keyHash = nil
 	}
-	obj := serializePacket(client, msg.Msg, msg.MsgID, seqNo)
-	authKey := client.GetAuthKey()
-	encryptedData, msgKey, err := ige.Encrypt(obj, authKey)
+	if len(key) != 256 {
+		return nil, ige.ErrKeySize
+	}
+	if len(keyHash) != 8 {
+		keyHash = utils.AuthKeyHash(key)
+	}
+	plainLen := 32 + len(msg.Msg)
+	frame := make([]byte, 24+plainLen, 24+plainLen+ige.PaddingSize(plainLen))
+	putPacket(frame[24:], msg.Msg, msg.MsgID, seqNo, salt, session)
+	encrypted, msgKey, err := ige.EncryptInPlace(frame[24:], key, false)
 	if err != nil {
 		return nil, fmt.Errorf("encrypting: %w", err)
 	}
-
-	buf := bytes.NewBuffer(nil)
-
-	e := tl.NewEncoder(buf)
-	e.PutRawBytes(utils.AuthKeyHash(authKey))
-	e.PutRawBytes(msgKey)
-	e.PutRawBytes(encryptedData)
-
-	return buf.Bytes(), nil
+	frame = frame[:24+len(encrypted)]
+	copy(frame[:8], keyHash)
+	copy(frame[8:24], msgKey[:])
+	return frame, nil
 }
 
-func DeserializeEncrypted(data, authKey []byte) (*Encrypted, error) {
+// The optional cached hash must belong to the supplied key; nil computes it.
+func DeserializeEncrypted(data, authKey []byte, cachedHash ...[]byte) (*Encrypted, error) {
+	var keyHash []byte
+	if len(cachedHash) > 0 {
+		keyHash = cachedHash[0]
+	}
 	if len(authKey) != 256 || len(data) < 24+48 || (len(data)-24)%16 != 0 {
 		return nil, errors.New("invalid encrypted message or authorization key length")
 	}
-	msg := new(Encrypted)
-
-	d := tl.NewDecoderBytes(data)
-	keyHash := d.PopRawBytes(tl.LongLen)
-	msg.AuthKeyHash = keyHash
-	if !bytes.Equal(keyHash, utils.AuthKeyHash(authKey)) {
+	if len(keyHash) != 8 {
+		keyHash = utils.AuthKeyHash(authKey)
+	}
+	if subtle.ConstantTimeCompare(data[:8], keyHash) != 1 {
 		return nil, errors.New("wrong encryption key")
 	}
-	msg.MsgKey = d.PopRawBytes(tl.Int128Len)
-	encryptedData := d.PopRawBytes(len(data) - (tl.LongLen + tl.Int128Len))
-
-	decrypted, err := ige.Decrypt(encryptedData, authKey, msg.MsgKey)
+	msg := new(Encrypted)
+	copy(msg.header[:], data[:24])
+	msg.AuthKeyHash, msg.MsgKey = msg.header[:8:8], msg.header[8:24:24]
+	decrypted, err := ige.Decrypt(data[24:], authKey, msg.MsgKey)
 	if err != nil {
 		return nil, fmt.Errorf("decrypting message: %w", err)
 	}
-	// Authenticate the entire plaintext before interpreting any of its fields.
+	// Authenticate before interpreting fields, including length and padding.
 	msgKey := ige.MessageKey(authKey, decrypted, true)
 	if subtle.ConstantTimeCompare(msgKey, msg.MsgKey) != 1 {
 		return nil, errors.New("wrong message key, can't trust sender")
 	}
-	d = tl.NewDecoderBytes(decrypted)
-	msg.Salt = d.PopLong()
-	msg.SessionID = d.PopLong()
-	msg.MsgID = d.PopLong()
-	msg.SeqNo = d.PopInt()
-	messageLen := d.PopInt()
-
+	msg.Salt = int64(binary.LittleEndian.Uint64(decrypted))
+	msg.SessionID = int64(binary.LittleEndian.Uint64(decrypted[8:]))
+	msg.MsgID = int64(binary.LittleEndian.Uint64(decrypted[16:]))
+	msg.SeqNo = int32(binary.LittleEndian.Uint32(decrypted[24:]))
+	messageLen := int32(binary.LittleEndian.Uint32(decrypted[28:]))
 	if messageLen < 4 || messageLen%4 != 0 || int64(messageLen) > int64(len(decrypted)-32) {
 		return nil, fmt.Errorf("invalid encrypted message length: %d (payload %d)", messageLen, len(decrypted))
 	}
@@ -98,15 +104,12 @@ func DeserializeEncrypted(data, authKey []byte) (*Encrypted, error) {
 	if msg.SeqNo < 0 {
 		return nil, errors.New("negative message sequence number")
 	}
-
-	mod := msg.MsgID & 3
-	if mod != 1 && mod != 3 {
+	if mod := msg.MsgID & 3; mod != 1 && mod != 3 {
 		return nil, fmt.Errorf("wrong bits of message_id: %d", mod)
 	}
-
-	msg.Msg = d.PopRawBytes(int(messageLen))
-
-	return msg, d.CheckErr()
+	// Decrypt allocated this buffer: it never aliases a borrowed transport frame.
+	msg.Msg = decrypted[32 : 32+int(messageLen) : 32+int(messageLen)]
+	return msg, nil
 }
 
 func (msg *Encrypted) GetMsg() []byte {
@@ -127,43 +130,26 @@ type Unencrypted struct {
 }
 
 func (msg *Unencrypted) Serialize(_ MessageInformator) ([]byte, error) {
-	buf := bytes.NewBuffer(nil)
-	e := tl.NewEncoder(buf)
-	// authKeyHash, always 0 if unencrypted
-	e.PutLong(0)
-	e.PutLong(msg.MsgID)
-	e.PutInt(int32(len(msg.Msg)))
-	e.PutRawBytes(msg.Msg)
-	return buf.Bytes(), nil
+	frame := make([]byte, 20+len(msg.Msg))
+	binary.LittleEndian.PutUint64(frame[8:], uint64(msg.MsgID))
+	binary.LittleEndian.PutUint32(frame[16:], uint32(len(msg.Msg)))
+	copy(frame[20:], msg.Msg)
+	return frame, nil
 }
 
 func DeserializeUnencrypted(data []byte) (*Unencrypted, error) {
 	if len(data) < 24 || binary.LittleEndian.Uint64(data[:8]) != 0 {
 		return nil, errors.New("invalid unencrypted message header")
 	}
-	msg := new(Unencrypted)
-	d := tl.NewDecoderBytes(data)
-	_ = d.PopRawBytes(tl.LongLen) // authKeyHash, always 0 if unencrypted
-
-	msg.MsgID = d.PopLong()
-
-	mod := msg.MsgID & 3
-	if mod != 1 && mod != 3 {
+	id := int64(binary.LittleEndian.Uint64(data[8:]))
+	if mod := id & 3; mod != 1 && mod != 3 {
 		return nil, fmt.Errorf("wrong bits of message_id: %#v", uint64(mod))
 	}
-
-	messageLen := d.PopUint()
-	if messageLen < 4 || messageLen%4 != 0 || len(data)-(tl.LongLen+tl.LongLen+tl.WordLen) != int(messageLen) {
-		return nil, fmt.Errorf("message not equal defined size: have %v, want %v", len(data), messageLen)
+	length := binary.LittleEndian.Uint32(data[16:])
+	if length < 4 || length%4 != 0 || uint64(len(data)-20) != uint64(length) {
+		return nil, fmt.Errorf("message not equal defined size: have %v, want %v", len(data), length)
 	}
-
-	var err error
-	msg.Msg, err = d.GetRestOfMessage()
-	if err != nil {
-		return nil, fmt.Errorf("getting real message: %w", err)
-	}
-
-	return msg, nil
+	return &Unencrypted{MsgID: id, Msg: bytes.Clone(data[20:])}, nil
 }
 
 func (msg *Unencrypted) GetMsg() []byte {
@@ -202,24 +188,24 @@ func (p packetInfo) GetSeqNo() int32      { return p.seq }
 
 // AuthKeyForPacket permits a client rotating temporary keys to decrypt late
 // replies with the key named in their authenticated envelope.
-func AuthKeyForPacket(client MessageInformator, packet []byte) []byte {
+func AuthKeyForPacket(client MessageInformator, packet []byte) (key, hash []byte) {
 	if resolver, ok := client.(interface{ GetAuthKeyForHash([]byte) []byte }); ok && len(packet) >= 8 {
-		return resolver.GetAuthKeyForHash(packet[:8])
+		return resolver.GetAuthKeyForHash(packet[:8]), packet[:8]
 	}
-	return client.GetAuthKey()
+	return client.GetAuthKey(), nil
 }
 
 func serializePacket(client MessageInformator, msg []byte, messageID int64, seqNo int32) []byte {
-	buf := bytes.NewBuffer(nil)
-	d := tl.NewEncoder(buf)
+	data := make([]byte, 32+len(msg))
+	putPacket(data, msg, messageID, seqNo, client.GetServerSalt(), client.GetSessionID())
+	return data
+}
 
-	saltBytes := make([]byte, tl.LongLen)
-	binary.LittleEndian.PutUint64(saltBytes, uint64(client.GetServerSalt()))
-	d.PutRawBytes(saltBytes)
-	d.PutLong(client.GetSessionID())
-	d.PutLong(messageID)
-	d.PutInt(seqNo)
-	d.PutInt(int32(len(msg)))
-	d.PutRawBytes(msg)
-	return buf.Bytes()
+func putPacket(data, msg []byte, messageID int64, seqNo int32, salt, session int64) {
+	binary.LittleEndian.PutUint64(data, uint64(salt))
+	binary.LittleEndian.PutUint64(data[8:], uint64(session))
+	binary.LittleEndian.PutUint64(data[16:], uint64(messageID))
+	binary.LittleEndian.PutUint32(data[24:], uint32(seqNo))
+	binary.LittleEndian.PutUint32(data[28:], uint32(len(msg)))
+	copy(data[32:], msg)
 }

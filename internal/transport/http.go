@@ -169,29 +169,22 @@ func (t *httpTransport) isClosed() bool {
 }
 
 func (t *httpTransport) WriteMsg(msg messages.Common, seqNo int32) error {
+	data, err := t.PrepareMessage(msg, seqNo)
+	if err != nil {
+		return err
+	}
+	return t.WritePrepared(data)
+}
+
+func (t *httpTransport) PrepareMessage(msg messages.Common, seqNo int32) ([]byte, error) {
+	return prepareMessage(t.m, msg, seqNo)
+}
+
+// WritePrepared transfers ownership to the HTTP queue on success.
+func (t *httpTransport) WritePrepared(data []byte) error {
 	if t.isClosed() {
 		return io.ErrClosedPipe
 	}
-	var data []byte
-	switch m := msg.(type) {
-	case *messages.Unencrypted:
-		if m == nil {
-			return fmt.Errorf("nil unencrypted message")
-		}
-		data, _ = m.Serialize(t.m)
-	case *messages.Encrypted:
-		if m == nil {
-			return fmt.Errorf("nil encrypted message")
-		}
-		var err error
-		data, err = m.Serialize(t.m, seqNo)
-		if err != nil {
-			return fmt.Errorf("serializing message: %w", err)
-		}
-	default:
-		return fmt.Errorf("supported only mtproto predefined messages, got %T", msg)
-	}
-
 	select {
 	case <-t.ctx.Done():
 		return io.ErrClosedPipe
@@ -336,7 +329,8 @@ func (t *httpTransport) decode(data []byte) (messages.Common, error) {
 		err error
 	)
 	if isPacketEncrypted(data) {
-		msg, err = messages.DeserializeEncrypted(data, messages.AuthKeyForPacket(t.m, data))
+		key, hash := messages.AuthKeyForPacket(t.m, data)
+		msg, err = messages.DeserializeEncrypted(data, key, hash)
 	} else {
 		msg, err = messages.DeserializeUnencrypted(data)
 	}
