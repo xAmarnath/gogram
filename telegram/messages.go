@@ -1607,12 +1607,14 @@ func (c *Client) GetMessages(PeerID any, Opts ...*SearchOption) ([]NewMessage, e
 		}
 
 		for {
-			remaining := int(opt.Limit) - len(messages)
-			if remaining <= 0 {
-				break
+			perReqLimit := int32(100)
+			if opt.Limit != 0 {
+				remaining := int(opt.Limit) - len(messages)
+				if remaining <= 0 {
+					break
+				}
+				perReqLimit = min(int32(remaining), 100)
 			}
-
-			perReqLimit := min(int32(remaining), 100)
 			params.Limit = perReqLimit
 
 			result, err = c.MessagesSearch(params)
