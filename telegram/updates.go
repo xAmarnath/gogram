@@ -533,6 +533,8 @@ type counterBox struct {
 	gapAttempt   uint64
 	gapFailures  uint
 	emptyStreak  int
+	staleMin     int32
+	onStale      func()
 	onAdvance    func(int32)
 	schedule     func(func()) bool
 }
@@ -569,11 +571,11 @@ func (b *counterBox) process(counter, count int32, recovered bool, apply func())
 
 	if b.current == 0 && count == 0 && !recovered {
 		// The first read-state update can precede the message at the same PTS.
-		b.current = max(counter-1, 1)
+		b.current = max(counter-1, 0)
 		b.recordAdvance(b.current)
 	}
 
-	if b.current == 0 {
+	if b.current == 0 && (count > 0 || recovered) {
 		b.current = counter
 		b.recordAdvance(counter)
 		b.runUnlocked(apply)
@@ -590,6 +592,9 @@ func (b *counterBox) process(counter, count int32, recovered bool, apply func())
 	}
 
 	if counter < b.current || (!recovered && prev < b.current) {
+		if counter < b.current && count > 0 {
+			b.noteStaleLocked(prev)
+		}
 		return false
 	}
 
@@ -630,6 +635,42 @@ func (b *counterBox) process(counter, count int32, recovered bool, apply func())
 	b.pendingCount++
 	b.triggerGapLocked(b.current, counter)
 	return false
+}
+
+// noteStaleLocked remembers the oldest dropped message-box update. A counter
+// far behind ours may mean ours is wrong, which only the server can settle.
+func (b *counterBox) noteStaleLocked(prev int32) {
+	if b.staleMin == 0 || prev < b.staleMin {
+		b.staleMin = prev
+	}
+	if b.onStale != nil {
+		go b.onStale()
+	}
+}
+
+// reconcile pulls a counter that is ahead of the server back to it, provided
+// it has not changed since the state request began. Returns the new value,
+// or 0 when no reset was needed or a concurrent update invalidated the check.
+func (b *counterBox) reconcile(server, expected int32) int32 {
+	b.Lock()
+	defer b.Unlock()
+	if b.current != expected {
+		return 0
+	}
+	floor := b.staleMin
+	b.staleMin = 0
+	if server <= 0 || b.current <= server {
+		return 0
+	}
+	target := server
+	if floor > 0 && floor <= server {
+		target = floor
+	}
+	b.current = target
+	clear(b.pending)
+	b.pendingCount = 0
+	b.recordAdvance(target)
+	return target
 }
 
 func (b *counterBox) recordAdvance(value int32) {
@@ -1173,6 +1214,7 @@ type UpdateDispatcher struct {
 	logger                Logger
 	openChats             map[int64]*openChat
 	lastUpdateTimeNano    atomic.Int64
+	lastReconcileNano     atomic.Int64
 	state                 UpdateState
 	channelStates         map[int64]*channelState
 	processedMsgLRU       *shardedLRU
@@ -1433,6 +1475,8 @@ func (c *Client) NewUpdateDispatcher(sessionName ...string) {
 		d.globalPtsBox.schedule = c.dispatchInternal
 		d.globalQtsBox.schedule = c.dispatchInternal
 		d.globalSeqBox.schedule = c.dispatchInternal
+		d.globalPtsBox.onStale = func() { c.requestReconcile(false) }
+		d.globalQtsBox.onStale = func() { c.requestReconcile(false) }
 		c.dispatcher.lastUpdateTimeNano.Store(time.Now().UnixNano())
 		c.dispatcher.logger.Debug("update dispatcher initialized")
 
@@ -3134,6 +3178,18 @@ func UnpackContainer(u any) []Update {
 	}
 }
 
+// handleRPCUpdates feeds update-carrying RPC replies through the same counter
+// boxes as pushed updates. In particular, sends and edits must advance PTS
+// before the next incoming message. Difference replies have their own recovery
+// path and must not be treated as live updates here.
+func (c *Client) handleRPCUpdates(response any) {
+	switch response.(type) {
+	case *UpdatesObj, *UpdatesCombined, *UpdateShort, *UpdateShortMessage,
+		*UpdateShortChatMessage, *UpdateShortSentMessage, *UpdatesTooLong:
+		HandleIncomingUpdates(response, c)
+	}
+}
+
 // HandleIncomingUpdates processes incoming updates and dispatches them to the appropriate handlers.
 func HandleIncomingUpdates(u any, c *Client) bool {
 	if c == nil {
@@ -3347,6 +3403,8 @@ func getChannelIDFromMessage(msg Message) int64 {
 		return getChannelIDFromPeer(m.PeerID)
 	case *MessageService:
 		return getChannelIDFromPeer(m.PeerID)
+	case *MessageEmpty:
+		return getChannelIDFromPeer(m.PeerID)
 	}
 	return 0
 }
@@ -3409,6 +3467,9 @@ type updateMeta struct {
 	qts       int32
 	channel   int64
 	recovered bool
+	// chanType marks updates whose pts belongs to a channel even when the
+	// channel could not be identified; they must never touch the global box.
+	chanType bool
 }
 
 func extractUpdateMeta(update Update) updateMeta {
@@ -3422,6 +3483,7 @@ func extractUpdateMeta(update Update) updateMeta {
 	case *UpdateNewChannelMessage:
 		meta.pts = upd.Pts
 		meta.ptsCount = upd.PtsCount
+		meta.chanType = true
 		meta.channel = getChannelIDFromMessage(upd.Message)
 	case *UpdateNewScheduledMessage:
 		meta.channel = getChannelIDFromMessage(upd.Message)
@@ -3432,6 +3494,7 @@ func extractUpdateMeta(update Update) updateMeta {
 	case *UpdateEditChannelMessage:
 		meta.pts = upd.Pts
 		meta.ptsCount = upd.PtsCount
+		meta.chanType = true
 		meta.channel = getChannelIDFromMessage(upd.Message)
 	case *UpdateDeleteMessages:
 		meta.pts = upd.Pts
@@ -3439,6 +3502,7 @@ func extractUpdateMeta(update Update) updateMeta {
 	case *UpdateDeleteChannelMessages:
 		meta.pts = upd.Pts
 		meta.ptsCount = upd.PtsCount
+		meta.chanType = true
 		meta.channel = upd.ChannelID
 	case *UpdateReadHistoryInbox:
 		meta.pts = upd.Pts
@@ -3454,14 +3518,17 @@ func extractUpdateMeta(update Update) updateMeta {
 		meta.ptsCount = upd.PtsCount
 	case *UpdateReadChannelInbox:
 		meta.pts = upd.Pts
+		meta.chanType = true
 		meta.channel = upd.ChannelID
 	case *UpdateChannelWebPage:
 		meta.pts = upd.Pts
 		meta.ptsCount = upd.PtsCount
+		meta.chanType = true
 		meta.channel = upd.ChannelID
 	case *UpdateMessageWidgetData:
 		meta.pts = upd.Pts
 		meta.ptsCount = upd.PtsCount
+		_, meta.chanType = upd.Peer.(*PeerChannel)
 		meta.channel = getChannelIDFromPeer(upd.Peer)
 	case *UpdateFolderPeers:
 		meta.pts = upd.Pts
@@ -3472,6 +3539,7 @@ func extractUpdateMeta(update Update) updateMeta {
 	case *UpdatePinnedChannelMessages:
 		meta.pts = upd.Pts
 		meta.ptsCount = upd.PtsCount
+		meta.chanType = true
 		meta.channel = upd.ChannelID
 	case *UpdateChannelTooLong:
 		meta.channel = upd.ChannelID
@@ -3536,10 +3604,15 @@ func (c *Client) processWithState(meta updateMeta, apply func()) bool {
 		return d.globalQtsBox.process(meta.qts, 1, meta.recovered, apply)
 	}
 
-	if meta.channel != 0 && meta.pts != 0 {
-		if box := d.getChannelBox(meta.channel); box != nil {
-			return box.process(meta.pts, meta.ptsCount, meta.recovered, apply)
+	if meta.chanType || meta.channel != 0 {
+		if meta.channel != 0 && meta.pts != 0 {
+			if box := d.getChannelBox(meta.channel); box != nil {
+				return box.process(meta.pts, meta.ptsCount, meta.recovered, apply)
+			}
 		}
+		// Missing channel identity or a channel box never makes this global PTS.
+		apply()
+		return true
 	}
 
 	if meta.pts != 0 && d.globalPtsBox != nil {
@@ -3575,6 +3648,54 @@ func (c *Client) applyRecoveredUpdates(updates []Update, channelID int64) {
 	}
 }
 
+func (c *Client) requestReconcile(force bool) {
+	d := c.dispatcher
+	if d == nil || c.clientData.disableGapFetch {
+		return
+	}
+	now := time.Now().UnixNano()
+	last := d.lastReconcileNano.Load()
+	if !force && now-last < int64(30*time.Second) || !d.lastReconcileNano.CompareAndSwap(last, now) {
+		return
+	}
+	c.dispatchInternal(func() {
+		c.reconcileState(func(ctx context.Context, req tl.Object) (any, error) {
+			return c.MTProto.MakeRequest(ctx, req)
+		})
+	})
+}
+
+func (c *Client) reconcileState(request func(context.Context, tl.Object) (any, error)) {
+	d := c.dispatcher
+	if d == nil || d.globalPtsBox == nil || d.globalQtsBox == nil {
+		return
+	}
+	// A reset and its recovery must own the same difference stream. Otherwise
+	// an older in-flight recovery could overwrite the reset, or suppress the
+	// fetch that replays the dropped updates.
+	if !d.beginDifferenceRecovery() {
+		return
+	}
+	defer d.endDifferenceRecovery()
+	// Live/RPC updates can advance the counters while getState is in flight.
+	// A response older than those updates is not evidence of corruption.
+	ptsBefore, qtsBefore := d.GetPts(), d.GetQts()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	raw, err := request(ctx, &UpdatesGetStateParams{})
+	cancel()
+	state, ok := raw.(*UpdatesState)
+	if err != nil || !ok || state == nil {
+		return
+	}
+	qts := d.globalQtsBox.reconcile(state.Qts, qtsBefore)
+	pts := d.globalPtsBox.reconcile(state.Pts, ptsBefore)
+	if pts == 0 && qts == 0 {
+		return
+	}
+	c.Log.Warn("update counters were ahead of the server; reset (pts=%d server=%d, qts=%d server=%d)", pts, state.Pts, qts, state.Qts)
+	c.fetchDifferenceLoop(d.GetPts(), 5000, request)
+}
+
 func (c *Client) FetchDifference(fromPts int32, limit int32) {
 	c.fetchDifference(fromPts, limit, func(ctx context.Context, req tl.Object) (any, error) {
 		return c.MTProto.MakeRequest(ctx, req)
@@ -3582,23 +3703,32 @@ func (c *Client) FetchDifference(fromPts int32, limit int32) {
 }
 
 func (c *Client) fetchDifference(fromPts int32, limit int32, request func(context.Context, tl.Object) (any, error)) {
-	if c.dispatcher == nil {
+	d := c.dispatcher
+	if d == nil || !d.beginDifferenceRecovery() {
 		return
 	}
-	c.dispatcher.Lock()
-	if c.dispatcher.recoveringDifference {
-		c.dispatcher.Unlock()
-		return
+	defer d.endDifferenceRecovery()
+	c.fetchDifferenceLoop(fromPts, limit, request)
+}
+
+func (d *UpdateDispatcher) beginDifferenceRecovery() bool {
+	d.Lock()
+	defer d.Unlock()
+	if d.recoveringDifference {
+		return false
 	}
-	c.dispatcher.recoveringDifference = true
-	c.dispatcher.Unlock()
+	d.recoveringDifference = true
+	return true
+}
 
-	defer func() {
-		c.dispatcher.Lock()
-		c.dispatcher.recoveringDifference = false
-		c.dispatcher.Unlock()
-	}()
+func (d *UpdateDispatcher) endDifferenceRecovery() {
+	d.Lock()
+	d.recoveringDifference = false
+	d.Unlock()
+}
 
+// The caller owns recoveringDifference until this loop returns.
+func (c *Client) fetchDifferenceLoop(fromPts int32, limit int32, request func(context.Context, tl.Object) (any, error)) {
 	if limit <= 0 {
 		limit = 5000
 	}
@@ -3806,6 +3936,12 @@ func (c *Client) GetDifference(Pts, Limit int32) (Message, error) {
 
 // FetchChannelDifference recovers missing channel updates. Limits above 100 are capped.
 func (c *Client) FetchChannelDifference(channelID int64, fromPts int32, limit int32) {
+	c.fetchChannelDifference(channelID, fromPts, limit, func(ctx context.Context, req tl.Object) (any, error) {
+		return c.MTProto.MakeRequest(ctx, req)
+	})
+}
+
+func (c *Client) fetchChannelDifference(channelID int64, fromPts int32, limit int32, request func(context.Context, tl.Object) (any, error)) {
 	var accessHash int64
 	if peer, err := c.Cache.getChannelPeer(channelID); err == nil {
 		accessHash = peer.(*InputChannelObj).AccessHash
@@ -3883,7 +4019,7 @@ func (c *Client) FetchChannelDifference(channelID int64, fromPts int32, limit in
 
 	if accessHash == 0 {
 		lookupCtx, lookupCancel := context.WithTimeout(ctx, 30*time.Second)
-		result, err := c.MTProto.MakeRequest(lookupCtx, &ChannelsGetChannelsParams{
+		result, err := request(lookupCtx, &ChannelsGetChannelsParams{
 			ID: []InputChannel{&InputChannelObj{ChannelID: channelID}},
 		})
 		lookupCancel()
@@ -3934,7 +4070,7 @@ func (c *Client) FetchChannelDifference(channelID int64, fromPts int32, limit in
 
 	for {
 		requestCtx, requestCancel := context.WithTimeout(ctx, 30*time.Second)
-		diff, err := c.MTProto.MakeRequest(requestCtx, req)
+		diff, err := request(requestCtx, req)
 		requestCancel()
 
 		if ctx.Err() != nil {
@@ -4059,6 +4195,12 @@ func (c *Client) OpenChat(channel *InputChannelObj, timeoutSeconds int32) {
 
 // pollOpenChat periodically fetches channel difference for an open chat
 func (c *Client) pollOpenChat(channelID int64, chat *openChat, timeoutSeconds int32) {
+	c.pollOpenChatWithRequest(channelID, chat, timeoutSeconds, func(ctx context.Context, req tl.Object) (any, error) {
+		return c.MTProto.MakeRequest(ctx, req)
+	})
+}
+
+func (c *Client) pollOpenChatWithRequest(channelID int64, chat *openChat, timeoutSeconds int32, request func(context.Context, tl.Object) (any, error)) {
 	d := c.dispatcher
 	lastPts := d.GetChannelPts(channelID)
 	delay := time.Duration(max(timeoutSeconds, 1)) * time.Second
@@ -4080,7 +4222,7 @@ func (c *Client) pollOpenChat(channelID int64, chat *openChat, timeoutSeconds in
 
 		lastPts = max(lastPts, d.GetChannelPts(channelID))
 		ctx, cancel := context.WithTimeout(chat.ctx, 30*time.Second)
-		diff, err := c.MTProto.MakeRequest(ctx, &UpdatesGetChannelDifferenceParams{
+		diff, err := request(ctx, &UpdatesGetChannelDifferenceParams{
 			Channel: &InputChannelObj{ChannelID: channelID, AccessHash: chat.accessHash},
 			Filter:  &ChannelMessagesFilterEmpty{},
 			Pts:     lastPts,
@@ -4167,6 +4309,7 @@ func (c *Client) monitorNoUpdatesTimeout(d *UpdateDispatcher, stop <-chan struct
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	lastDifference := time.Now()
+	lastReconcile := time.Now()
 	var boxes []*counterBox
 	for {
 		select {
@@ -4199,6 +4342,10 @@ func (c *Client) monitorNoUpdatesTimeout(d *UpdateDispatcher, stop <-chan struct
 				}
 				clear(boxes)
 				boxes = boxes[:0]
+			}
+			if now.Sub(lastReconcile) >= 5*time.Minute {
+				lastReconcile = now
+				c.requestReconcile(true)
 			}
 			if now.Sub(d.getLastUpdateTime()) > 15*time.Minute && now.Sub(lastDifference) >= 15*time.Minute {
 				c.Log.Debug("no updates for 15 minutes, fetching difference")
