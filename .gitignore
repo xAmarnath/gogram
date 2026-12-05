@@ -7,3 +7,6 @@ _doc/*
 _scratch/*
 *_test.go
 *_*_test.go
+/benchmarks/
+/PERFORMANCE_V2.md
+*_bench_test.go
