@@ -125,6 +125,12 @@ type MTProto struct {
 	DcList         *utils.DCOptions
 	transportMu    sync.Mutex
 	writeMu        contextMutex
+	writeTail      <-chan struct{}
+	batchRequests  bool
+	batchWindow    time.Duration
+	batchMu        sync.Mutex
+	batchPending   *requestBatch
+	batchEnvelopes sync.Map
 
 	reconnectMu     sync.Mutex
 	reconnectCancel context.CancelFunc
@@ -192,9 +198,7 @@ type MTProto struct {
 	onMigration         func()
 	onNewSessionCreated func()
 
-	messageTracker       *utils.SyncInt64Int64
-	messageTypesMap      sync.Map // msgID -> request type name
-	maxRequestAttempts   int      // Maximum protocol/application attempts; outages are bounded by ctx.
+	maxRequestAttempts   int // Maximum protocol/application attempts; outages are bounded by ctx.
 	requestRetryInterval time.Duration
 }
 
@@ -206,6 +210,8 @@ type Config struct {
 	MemorySession  bool                  // Keep session in memory only
 	AppID          int32                 // Telegram API ID
 	EnablePFS      bool                  // Enable Perfect Forward Secrecy
+	BatchRequests  bool
+	BatchWindow    time.Duration // Optional batching delay; zero uses 2 ms.
 
 	FloodHandler      func(err error) bool  // Called on FLOOD_WAIT; return true to retry
 	ErrorHandler      func(err error) bool  // Called on errors; return true to retry
@@ -239,6 +245,12 @@ type Config struct {
 }
 
 func NewMTProto(c Config) (*MTProto, error) {
+	if c.BatchWindow < 0 || c.BatchWindow > 10*time.Millisecond {
+		return nil, errors.New("BatchWindow must be between 0 and 10ms")
+	}
+	if c.BatchWindow == 0 {
+		c.BatchWindow = 2 * time.Millisecond
+	}
 	if c.PublicKey == nil {
 		index := 0
 		if c.TestMode {
@@ -315,10 +327,11 @@ func NewMTProto(c Config) (*MTProto, error) {
 		txType:              c.Transport,
 		httpPath:            c.HTTPPath,
 		enablePFS:           c.EnablePFS,
+		batchRequests:       c.BatchRequests,
+		batchWindow:         c.BatchWindow,
 		pfsKeyLifetime:      c.PFSKeyLifetime,
 		onMigration:         c.OnMigration,
 		onNewSessionCreated: c.OnNewSessionCreated,
-		messageTracker:      utils.NewSyncInt64Int64(),
 		maxRequestAttempts:  10,
 	}
 
@@ -670,6 +683,8 @@ func (m *MTProto) ExportNewSender(ctx context.Context, dcID int, mem bool, cdn .
 		Obfuscated:     m.obfuscated,
 		HTTPPath:       m.httpPath,
 		EnablePFS:      m.enablePFS,
+		BatchRequests:  m.batchRequests,
+		BatchWindow:    m.batchWindow,
 		PFSKeyLifetime: m.pfsKeyLifetime,
 	}
 
@@ -1080,7 +1095,11 @@ func (m *MTProto) makeRequest(ctx context.Context, data tl.Object, maxAttempts i
 	}
 	cleanupEnvelope := func() {
 		if packet.envelopeID != 0 {
-			m.responseChannels.Delete(packet.envelopeID)
+			if packet.batch != nil {
+				m.releaseBatchEnvelope(&packet)
+			} else {
+				m.responseChannels.Delete(packet.envelopeID)
+			}
 			packet.envelopeID, packet.envelopeResponse = 0, nil
 		}
 	}
@@ -1090,8 +1109,6 @@ func (m *MTProto) makeRequest(ctx context.Context, data tl.Object, maxAttempts i
 			m.requestChanges.Delete(pendingID)
 			m.responseChannels.Delete(pendingID)
 			m.expectedTypes.Delete(pendingID)
-			m.messageTracker.Delete(pendingID)
-			m.messageTypesMap.Delete(pendingID)
 			pendingID = 0
 		}
 		packet.response, packet.changed = nil, nil
@@ -1197,8 +1214,6 @@ func (m *MTProto) makeRequest(ctx context.Context, data tl.Object, maxAttempts i
 				retryTimer.Reset(retryInterval)
 			}
 			if msgID != 0 {
-				m.messageTracker.Add(msgID, start.Unix())
-				m.messageTypesMap.Store(msgID, fmt.Sprintf("%T", data))
 				m.Logger.Trace("request sent: %T (msgID=%d, attempt=%d)", data, msgID, attempt+1)
 			}
 

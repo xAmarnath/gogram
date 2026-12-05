@@ -29,15 +29,17 @@ type requestPacket struct {
 	// Container rejections must not change the original RPC's identity.
 	envelopeID       int64
 	envelopeResponse chan tl.Object
+	batch            *batchEnvelope
 }
 
 func (m *MTProto) sendPacket(ctx context.Context, request tl.Object, msgID int64, packet *requestPacket, expectedTypes ...reflect.Type) (chan tl.Object, int64, error) {
-	if msgID == 0 {
-		if err := m.writeMu.Lock(ctx); err != nil {
-			return nil, 0, err
-		}
-		defer m.writeMu.Unlock()
+	if m.batchRequests && msgID == 0 && packet != nil && packet.message == nil && m.encrypted.Load() && !m.serviceModeActivated.Load() && batchableRequest(request) {
+		return m.queueRequestBatch(ctx, request, packet, expectedTypes)
 	}
+	return m.sendPacketDirect(ctx, request, msgID, packet, expectedTypes...)
+}
+
+func (m *MTProto) sendPacketDirect(ctx context.Context, request tl.Object, msgID int64, packet *requestPacket, expectedTypes ...reflect.Type) (chan tl.Object, int64, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}
@@ -45,7 +47,21 @@ func (m *MTProto) sendPacket(ctx context.Context, request tl.Object, msgID int64
 	if err != nil {
 		return nil, 0, fmt.Errorf("marshaling request: %w", err)
 	}
+	locked := msgID == 0
+	if locked {
+		if err := m.writeMu.Lock(ctx); err != nil {
+			return nil, 0, err
+		}
+	}
+	defer func() {
+		if locked {
+			m.writeMu.Unlock()
+		}
+	}()
 
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
 	m.transportMu.Lock()
 	tr := m.transport
 	if tr == nil || !m.IsTcpActive() || m.disconnected.Load() || m.terminated.Load() {
@@ -75,7 +91,7 @@ func (m *MTProto) sendPacket(ctx context.Context, request tl.Object, msgID int64
 		data = packet.message
 		seqNo = packet.seqNo
 		if original, ok := data.(*messages.Encrypted); ok {
-			key, salt := m.keyForRequest(request)
+			key, _, salt := m.keyForRequest(request)
 			if !bytes.Equal(key, original.AuthKey) {
 				m.transportMu.Unlock()
 				return nil, msgID, ErrSessionChanged
@@ -85,6 +101,11 @@ func (m *MTProto) sendPacket(ctx context.Context, request tl.Object, msgID int64
 				m.transportMu.Unlock()
 				return nil, msgID, err
 			}
+			if packet.batch != nil {
+				m.releaseBatchEnvelope(packet)
+			} else if packet.envelopeID != 0 {
+				m.responseChannels.Delete(packet.envelopeID)
+			}
 			packet.envelopeID = m.genMsgID(m.timeOffset.Load())
 			packet.envelopeResponse = make(chan tl.Object, 1)
 			m.responseChannels.Add(packet.envelopeID, packet.envelopeResponse)
@@ -92,8 +113,8 @@ func (m *MTProto) sendPacket(ctx context.Context, request tl.Object, msgID int64
 			seqNo = m.GetSeqNo()
 		}
 	} else if m.encrypted.Load() {
-		key, salt := m.keyForRequest(request)
-		data = &messages.Encrypted{Msg: msg, MsgID: msgID, AuthKey: key, AuthKeyHash: utils.AuthKeyHash(key), Salt: salt, SessionID: m.GetSessionID()}
+		key, hash, salt := m.keyForRequest(request)
+		data = &messages.Encrypted{Msg: msg, MsgID: msgID, AuthKey: key, AuthKeyHash: hash, Salt: salt, SessionID: m.GetSessionID()}
 	} else {
 		data = &messages.Unencrypted{
 			Msg:   msg,
@@ -136,13 +157,14 @@ func (m *MTProto) sendPacket(ctx context.Context, request tl.Object, msgID int64
 	}
 	m.transportMu.Unlock()
 
-	errorSendPacket := tr.WriteMsg(data, seqNo)
-	if utils.IsTransportError(errorSendPacket) {
-		m.reconnectTransport(tr)
-	} else if errorSendPacket == nil && ctx.Err() != nil {
-		errorSendPacket = ctx.Err()
+	previous := m.writeTail
+	done := make(chan struct{})
+	m.writeTail = done
+	if locked {
+		m.writeMu.Unlock()
+		locked = false
 	}
-
+	errorSendPacket := m.writeReserved(ctx, tr, request, data, seqNo, previous, done)
 	if errorSendPacket != nil {
 		if packet == nil {
 			m.responseChannels.Delete(msgID)
@@ -151,6 +173,45 @@ func (m *MTProto) sendPacket(ctx context.Context, request tl.Object, msgID int64
 		return nil, msgID, fmt.Errorf("writing message: %w", errorSendPacket)
 	}
 	return resp, msgID, nil
+}
+
+func (m *MTProto) writeReserved(ctx context.Context, tr transport.Transport, request tl.Object, data messages.Common, seqNo int32, previous <-chan struct{}, done chan struct{}) error {
+	defer func() {
+		if previous != nil {
+			<-previous
+		}
+		close(done)
+	}()
+	// A reserved content sequence must reach the writer even if its caller cancels.
+	writer, prepared := tr.(transport.PreparedWriter)
+	var wire []byte
+	var errorSendPacket error
+	if prepared {
+		wire, errorSendPacket = writer.PrepareMessage(data, seqNo)
+	}
+	if previous != nil {
+		<-previous
+	}
+	if errorSendPacket == nil {
+		m.transportMu.Lock()
+		valid := m.transport == tr && m.IsTcpActive() && !m.disconnected.Load() && !m.terminated.Load()
+		m.transportMu.Unlock()
+		if !valid {
+			errorSendPacket = net.ErrClosed
+		} else if encrypted, ok := data.(*messages.Encrypted); ok && !m.requestAuthValid(request, encrypted) {
+			errorSendPacket = ErrSessionChanged
+		} else if prepared {
+			errorSendPacket = writer.WritePrepared(wire)
+		} else {
+			errorSendPacket = tr.WriteMsg(data, seqNo)
+		}
+	}
+	if utils.IsTransportError(errorSendPacket) {
+		m.reconnectTransport(tr)
+	} else if errorSendPacket == nil && ctx.Err() != nil {
+		errorSendPacket = ctx.Err()
+	}
+	return errorSendPacket
 }
 
 func (m *MTProto) reconnectTransport(tr transport.Transport) {
@@ -177,6 +238,15 @@ func (e *transportReadError) Error() string { return fmt.Sprintf("reading messag
 func (e *transportReadError) Unwrap() error { return e.cause }
 
 func (m *MTProto) writeRPCResponse(msgID int64, data tl.Object) error {
+	if value, ok := m.batchEnvelopes.Load(msgID); ok {
+		group := value.(*batchEnvelope)
+		group.mu.Lock()
+		defer group.mu.Unlock()
+		for _, ch := range group.pending {
+			_ = safeSend(ch, data)
+		}
+		return nil
+	}
 	v, ok := m.responseChannels.Pop(msgID)
 	if !ok {
 		return errors.New("no response channel found for messageId " + fmt.Sprint(msgID))
@@ -361,16 +431,28 @@ func (m *MTProto) GetAuthKeyForHash(hash []byte) []byte {
 	return nil
 }
 
-func (m *MTProto) keyForRequest(request tl.Object) ([]byte, int64) {
+func (m *MTProto) keyForRequest(request tl.Object) ([]byte, []byte, int64) {
 	m.authMu.RLock()
 	defer m.authMu.RUnlock()
+	key, hash, salt := m.requestAuthLocked(request)
+	return bytes.Clone(key), bytes.Clone(hash), salt
+}
+
+func (m *MTProto) requestAuthLocked(request tl.Object) ([]byte, []byte, int64) {
 	if _, bind := request.(*objects.AuthBindTempAuthKeyParams); bind {
-		return bytes.Clone(m.tempAuth.pendingKey), m.tempAuth.pendingSalt
+		return m.tempAuth.pendingKey, m.tempAuth.pendingKeyHash, m.tempAuth.pendingSalt
 	}
 	if m.enablePFS && len(m.tempAuth.key) > 0 {
-		return bytes.Clone(m.tempAuth.key), m.tempAuth.serverSalt
+		return m.tempAuth.key, m.tempAuth.keyHash, m.tempAuth.serverSalt
 	}
-	return bytes.Clone(m.authKey), m.serverSalt.Load()
+	return m.authKey, m.authKeyHash, m.serverSalt.Load()
+}
+
+func (m *MTProto) requestAuthValid(request tl.Object, msg *messages.Encrypted) bool {
+	m.authMu.RLock()
+	defer m.authMu.RUnlock()
+	key, _, _ := m.requestAuthLocked(request)
+	return msg.SessionID == m.GetSessionID() && bytes.Equal(key, msg.AuthKey)
 }
 
 func (m *MTProto) updateSalt(msg messages.Common, salt int64) {

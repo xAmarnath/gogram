@@ -1226,6 +1226,7 @@ type UpdateDispatcher struct {
 	tasks                 *updateTaskPool
 	preparations          *updateTaskPool
 	secretUpdates         *updateTaskPool
+	pools                 atomic.Pointer[dispatcherPools]
 	patternCache          *patternCache
 	middlewareManager     *middlewareManager
 	globalPtsBox          *counterBox
@@ -4840,7 +4841,11 @@ func newUpdateTaskPool(workers, capacity int) *updateTaskPool {
 
 // Waiting is reserved for independent producers; pool workers and the network
 // reader must remain nonblocking so callbacks can make RPCs and schedule work.
-func (p *updateTaskPool) submit(stop <-chan struct{}, fn func()) (accepted bool, dropped uint64) {
+func (p *updateTaskPool) submit(stop <-chan struct{}, fn func(), snapshots ...*dispatcherPools) (accepted bool, dropped uint64) {
+	var snapshot *dispatcherPools
+	if len(snapshots) > 0 {
+		snapshot = snapshots[0]
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	generation := p.generation
@@ -4850,7 +4855,7 @@ func (p *updateTaskPool) submit(stop <-chan struct{}, fn func()) (accepted bool,
 			return false, 0
 		default:
 		}
-		if p.closed || generation != p.generation {
+		if p.closed || generation != p.generation || (snapshot != nil && snapshot.stopped.Load()) {
 			return false, 0
 		}
 		if p.workers < p.limit && p.active+len(p.queue)-p.head >= p.workers {
@@ -4969,35 +4974,50 @@ func (c *Client) dispatchInternal(fn func()) bool {
 	return c.submitUpdateTask(fn, 1, nil)
 }
 
+type dispatcherPools struct {
+	tasks, preparations, secretUpdates *updateTaskPool
+	stopped                            atomic.Bool
+}
+
 func (c *Client) submitUpdateTask(fn func(), kind int, stop <-chan struct{}) bool {
 	if c == nil || c.dispatcher == nil {
 		return false
 	}
 	d := c.dispatcher
-	d.stopMu.Lock()
-	if d.stopped {
+	pools := d.pools.Load()
+	if pools == nil {
+		d.stopMu.Lock()
+		if d.stopped {
+			d.stopMu.Unlock()
+			return false
+		}
+		pools = d.pools.Load()
+		if pools == nil {
+			if d.tasks == nil {
+				d.tasks = newUpdateTaskPool(c.clientData.updateWorkers, c.clientData.updateQueueSize)
+			}
+			if d.preparations == nil {
+				d.preparations = newUpdateTaskPool(4, c.clientData.updateQueueSize)
+			}
+			if d.secretUpdates == nil {
+				d.secretUpdates = newUpdateTaskPool(1, c.clientData.updateQueueSize)
+			}
+			pools = &dispatcherPools{tasks: d.tasks, preparations: d.preparations, secretUpdates: d.secretUpdates}
+			d.pools.Store(pools)
+		}
 		d.stopMu.Unlock()
-		return false
 	}
-	pool := &d.tasks
-	workers := c.clientData.updateWorkers
+	p := pools.tasks
 	switch kind {
 	case 1:
-		pool = &d.preparations
-		workers = 4
+		p = pools.preparations
 	case 2:
-		pool = &d.secretUpdates
-		workers = 1
+		p = pools.secretUpdates
 	}
-	if *pool == nil {
-		*pool = newUpdateTaskPool(workers, c.clientData.updateQueueSize)
-	}
-	p := *pool
-	d.stopMu.Unlock()
 	accepted, dropped := p.submit(stop, func() {
 		defer c.NewRecovery()()
 		fn()
-	})
+	}, pools)
 	if dropped != 0 && dropped&(dropped-1) == 0 {
 		c.Log.Warn("update queue full: dropped %d tasks; tune UpdateWorkers/UpdateQueueSize or reduce handler latency", dropped)
 	}

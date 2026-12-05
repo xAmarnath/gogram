@@ -162,11 +162,13 @@ type ClientConfig struct {
 	Obfuscated       bool                 // Wrap TCP transport with mtproto obfuscation (only meaningful for TransportTCP)
 	HTTPPath         string               // Override the HTTP/HTTPS request path (defaults to "/api", or "/apiw1" on Telegram web endpoints)
 	EnablePFS        bool                 // Enable Perfect Forward Secrecy with temp auth keys
-	PFSKeyLifetime   int32                // Lifetime (seconds) for PFS temp key; 0 = 24h
-	DisableGapFetch  bool                 // Disable per-counter gap fetching; ordering still buffers gaps. Explicit/too-long/idle recovery remains enabled.
-	RawUpdates       bool                 // Enable raw update mode, bypassing pts/qts gap tracking but still dispatching updates to handlers
-	UpdateWorkers    int                  // Maximum concurrent update tasks (default: 64).
-	UpdateQueueSize  int                  // Maximum queued update tasks (default: 10000). Overflow is dropped with a warning.
+	BatchRequests    bool
+	BatchWindow      time.Duration
+	PFSKeyLifetime   int32 // Lifetime (seconds) for PFS temp key; 0 = 24h
+	DisableGapFetch  bool  // Disable per-counter gap fetching; ordering still buffers gaps. Explicit/too-long/idle recovery remains enabled.
+	RawUpdates       bool  // Enable raw update mode, bypassing pts/qts gap tracking but still dispatching updates to handlers
+	UpdateWorkers    int   // Maximum concurrent update tasks (default: 64).
+	UpdateQueueSize  int   // Maximum queued update tasks (default: 10000). Overflow is dropped with a warning.
 }
 
 func NewClient(config ClientConfig) (*Client, error) {
@@ -280,6 +282,8 @@ func (c *Client) setupMTProto(config ClientConfig) error {
 		Obfuscated:     config.Obfuscated,
 		HTTPPath:       config.HTTPPath,
 		EnablePFS:      config.EnablePFS,
+		BatchRequests:  config.BatchRequests,
+		BatchWindow:    config.BatchWindow,
 		PFSKeyLifetime: config.PFSKeyLifetime,
 		OnMigration: func() {
 			c.InitialRequest()
@@ -587,14 +591,10 @@ func (c *Client) resetBackground() {
 			go c.monitorNoUpdatesTimeout(c.dispatcher, c.dispatcher.stopChan)
 		default:
 		}
-		if c.dispatcher.tasks != nil {
-			c.dispatcher.tasks.restart()
-		}
-		if c.dispatcher.preparations != nil {
-			c.dispatcher.preparations.restart()
-		}
-		if c.dispatcher.secretUpdates != nil {
-			c.dispatcher.secretUpdates.restart()
+		for _, pool := range []*updateTaskPool{c.dispatcher.tasks, c.dispatcher.preparations, c.dispatcher.secretUpdates} {
+			if pool != nil {
+				pool.restart()
+			}
 		}
 		c.dispatcher.stopMu.Unlock()
 	}
@@ -641,6 +641,9 @@ func (c *Client) shutdownBackground(discardUpdates bool) {
 		c.dispatcher.stopMu.Lock()
 		if discardUpdates {
 			c.dispatcher.stopped = true
+			if pools := c.dispatcher.pools.Swap(nil); pools != nil {
+				pools.stopped.Store(true)
+			}
 		}
 		if c.dispatcher.tasks != nil {
 			c.dispatcher.tasks.stop(discardUpdates)
