@@ -39,6 +39,13 @@ func (d *Decoder) decodeObject(o Object, ignoreCRC bool) {
 		}
 	}
 
+	if codec, ok := o.(DecoderCodec); ok {
+		if err := codec.DecodeTL(d); err != nil {
+			d.SetError(err)
+		}
+		return
+	}
+
 	value := reflect.ValueOf(o)
 
 	if value.Kind() != reflect.Pointer {
@@ -213,7 +220,7 @@ func (d *Decoder) decodeValueGeneral(value reflect.Value) any {
 		val = d.PopBool()
 
 	case reflect.String:
-		val = string(d.PopMessage())
+		val = d.PopString()
 
 	case reflect.Chan, reflect.Func, reflect.Uintptr, reflect.UnsafePointer:
 		d.err = fmt.Errorf("%s is not supported", value.Kind().String())
@@ -282,7 +289,7 @@ func (d *Decoder) decodeRegisteredObject() Object {
 
 		_typ = d.expectedTypes[0]
 		d.expectedTypes = d.expectedTypes[1:]
-		if _typ.Kind() != reflect.Slice {
+		if _typ == nil || _typ.Kind() != reflect.Slice {
 			d.err = fmt.Errorf("vector hint must be a slice, got %v", _typ)
 			return nil
 		}
@@ -302,7 +309,7 @@ func (d *Decoder) decodeRegisteredObject() Object {
 				return &PseudoNil{}
 			}
 
-			if _typ, ok := lookupObjectType(crc); ok {
+			if _typ, _, ok := lookupObjectConstructor(crc); ok {
 				_v := reflect.MakeSlice(reflect.SliceOf(_typ), 0, 0)
 				for _, o := range res {
 					if !reflect.TypeOf(o).ConvertibleTo(_typ) {
@@ -329,7 +336,7 @@ func (d *Decoder) decodeRegisteredObject() Object {
 		return &PseudoNil{}
 	}
 
-	_typ, ok := lookupObjectType(crc)
+	_typ, factory, ok := lookupObjectConstructor(crc)
 
 	if !ok {
 		msg, err := d.DumpWithoutRead()
@@ -355,7 +362,12 @@ func (d *Decoder) decodeRegisteredObject() Object {
 		return nil
 	}
 
-	o := reflect.New(_typ.Elem()).Interface().(Object)
+	var o Object
+	if factory != nil {
+		o = factory()
+	} else {
+		o = reflect.New(_typ.Elem()).Interface().(Object)
+	}
 
 	if m, ok := o.(Unmarshaler); ok {
 		err := m.UnmarshalTL(d)

@@ -36,7 +36,8 @@ func ReleaseLargeBuffer(buf []byte) {
 
 // A Decoder reads and decodes TL values from an input stream.
 type Decoder struct {
-	buf   *bytes.Reader
+	buf   []byte
+	pos   int
 	err   error
 	depth int
 
@@ -57,15 +58,14 @@ func NewDecoder(r io.Reader) (*Decoder, error) {
 		return nil, fmt.Errorf("reading data before decoding: %w", err)
 	}
 
-	return &Decoder{buf: bytes.NewReader(data)}, nil
+	return &Decoder{buf: data}, nil
 }
 
 // NewDecoderBytes returns a new decoder that reads from b.
 func NewDecoderBytes(b []byte) *Decoder {
-	return &Decoder{buf: bytes.NewReader(b)}
+	return &Decoder{buf: b}
 }
 
-// CheckErr reports the first decoding error, including truncated input.
 func (d *Decoder) CheckErr() error { return d.err }
 
 // DecodeChild keeps decoder hints and the nesting budget through gzip wrappers.
@@ -96,77 +96,57 @@ func (d *Decoder) ExpectTypesInInterface(types ...reflect.Type) {
 	d.expectedTypes = types
 }
 
-func (d *Decoder) read(buf []byte) {
+func (d *Decoder) take(size int) []byte {
 	if d.err != nil {
-		return
+		return nil
 	}
-
-	n, err := d.buf.Read(buf)
-	if err != nil {
-		d.unread(n)
-		d.err = err
-		return
+	if size < 0 || size > len(d.buf)-d.pos {
+		d.err = io.ErrUnexpectedEOF
+		return nil
 	}
-
-	if n != len(buf) {
-		d.unread(n)
-		d.err = fmt.Errorf("buffer weren't fully read: want %v bytes, got %v", len(buf), n)
-		return
-	}
+	result := d.buf[d.pos : d.pos+size : d.pos+size]
+	d.pos += size
+	return result
 }
-
+func (d *Decoder) remaining() int  { return len(d.buf) - d.pos }
+func (d *Decoder) read(buf []byte) { copy(buf, d.take(len(buf))) }
 func (d *Decoder) unread(count int) {
-	if count > 0 {
-		_, _ = d.buf.Seek(-int64(count), io.SeekCurrent)
+	if count < 0 || count > d.pos {
+		if d.err == nil {
+			d.err = fmt.Errorf("invalid unread size %d", count)
+		}
+		return
 	}
+	d.pos -= count
 }
-
 func (d *Decoder) PopLong() int64 {
-	var val [LongLen]byte
-	d.read(val[:])
+	data := d.take(LongLen)
 	if d.err != nil {
 		return 0
 	}
-
-	return int64(binary.LittleEndian.Uint64(val[:]))
+	return int64(binary.LittleEndian.Uint64(data))
 }
-
-func (d *Decoder) PopDouble() float64 {
-	var val [DoubleLen]byte
-	d.read(val[:])
-	if d.err != nil {
-		return 0
-	}
-
-	return math.Float64frombits(binary.LittleEndian.Uint64(val[:]))
-}
-
+func (d *Decoder) PopDouble() float64 { return math.Float64frombits(uint64(d.PopLong())) }
 func (d *Decoder) PopUint() uint32 {
-	var val [WordLen]byte
-	d.read(val[:])
+	data := d.take(WordLen)
 	if d.err != nil {
 		return 0
 	}
-
-	return binary.LittleEndian.Uint32(val[:])
+	return binary.LittleEndian.Uint32(data)
 }
 
-func (d *Decoder) PopRawBytes(size int) []byte {
+// With borrow=true, the result aliases the input and must not be pooled.
+func (d *Decoder) PopRawBytes(size int, borrow ...bool) []byte {
+	data := d.take(size)
 	if d.err != nil {
 		return nil
 	}
-	if size < 0 || size > d.buf.Len() {
-		d.err = fmt.Errorf("invalid byte length %d (remaining %d)", size, d.buf.Len())
-		return nil
+	if len(borrow) > 0 && borrow[0] {
+		return data
 	}
-
-	val := make([]byte, size)
-	d.read(val)
-	if d.err != nil {
-		return nil
-	}
-
-	return val
+	result := make([]byte, size)
+	copy(result, data)
+	return result
 }
 
 func (d *Decoder) PopBool() bool {
@@ -210,17 +190,13 @@ func (d *Decoder) GetRestOfMessage() ([]byte, error) {
 	if d.err != nil {
 		return nil, d.err
 	}
-	return io.ReadAll(d.buf)
+	return d.PopRawBytes(d.remaining()), nil
 }
-
 func (d *Decoder) DumpWithoutRead() ([]byte, error) {
-	data, err := io.ReadAll(d.buf)
-	if err != nil {
-		return nil, err
+	if d.err != nil {
+		return nil, d.err
 	}
-
-	d.unread(len(data))
-	return data, nil
+	return bytes.Clone(d.buf[d.pos:]), nil
 }
 
 func (d *Decoder) PopVector(as reflect.Type) any {
@@ -255,8 +231,8 @@ func (d *Decoder) popVector(as reflect.Type, ignoreCRC bool) any {
 		return nil
 	}
 
-	if uint64(size)*4 > uint64(d.buf.Len()) {
-		d.err = fmt.Errorf("vector size %d exceeds remaining input %d", size, d.buf.Len())
+	if uint64(size)*4 > uint64(d.remaining()) {
+		d.err = fmt.Errorf("vector size %d exceeds remaining input %d", size, d.remaining())
 		return nil
 	}
 	if uint64(size)*uint64(as.Size()) > 64*1024*1024 {
@@ -266,11 +242,9 @@ func (d *Decoder) popVector(as reflect.Type, ignoreCRC bool) any {
 
 	x := reflect.MakeSlice(reflect.SliceOf(as), int(size), int(size))
 	for i := 0; i < int(size); i++ {
-		var val reflect.Value
+		val := x.Index(i)
 		if as.Kind() == reflect.Pointer {
-			val = reflect.New(as.Elem())
-		} else {
-			val = reflect.New(as).Elem()
+			val.Set(reflect.New(as.Elem()))
 		}
 
 		d.decodeValue(val)
@@ -278,85 +252,102 @@ func (d *Decoder) popVector(as reflect.Type, ignoreCRC bool) any {
 			return nil
 		}
 
-		x.Index(i).Set(val)
 	}
 
 	return x.Interface()
 }
 
-func (d *Decoder) PopMessage() []byte {
-	var first [1]byte
-	d.read(first[:])
+// With borrow=true, the result aliases the input and must not be pooled.
+func (d *Decoder) PopMessage(borrow ...bool) []byte {
+	first := d.take(1)
 	if d.err != nil {
 		return nil
 	}
-
-	firstByte := first[0]
-	if firstByte == 255 {
+	size, header := int(first[0]), 1
+	if size == 255 {
 		d.err = fmt.Errorf("invalid TL bytes length prefix 255")
 		return nil
 	}
-
-	var realSize int
-	var lenNumberSize int
-
-	if firstByte != MagicNumber {
-		realSize = int(firstByte)
-		lenNumberSize = 1
-	} else {
-		var sizeBuf [WordLen - 1]byte
-		d.read(sizeBuf[:])
+	if size == MagicNumber {
+		length := d.take(3)
 		if d.err != nil {
-			d.err = fmt.Errorf("reading last %v bytes of message size: %w", WordLen-1, d.err)
 			return nil
 		}
-
-		realSize = int(uint32(sizeBuf[0]) | uint32(sizeBuf[1])<<8 | uint32(sizeBuf[2])<<16)
-		lenNumberSize = WordLen
+		size = int(length[0]) | int(length[1])<<8 | int(length[2])<<16
+		header = 4
 	}
-
-	if realSize > d.buf.Len() {
-		d.err = fmt.Errorf("message size %d exceeds remaining input %d", realSize, d.buf.Len())
-		return nil
-	}
-
-	var buf []byte
-	var pooled *[]byte
-	if realSize >= largeBufferThreshold {
-		pooled = LargeBytePool.Get().(*[]byte)
-		if cap(*pooled) < realSize {
-			*pooled = make([]byte, realSize)
-		}
-		buf = (*pooled)[:realSize]
-	} else {
-		buf = make([]byte, realSize)
-	}
-	d.read(buf)
+	payload := d.take(size)
 	if d.err != nil {
-		d.err = fmt.Errorf("reading message data with len of %v: %w", realSize, d.err)
-		if pooled != nil {
-			LargeBytePool.Put(pooled)
-		}
 		return nil
 	}
-
-	readLen := lenNumberSize + realSize
-	if readLen%WordLen != 0 {
-		pad := WordLen - readLen%WordLen
-		var voidBytes [WordLen - 1]byte
-		d.read(voidBytes[:pad])
-		if d.err != nil {
-			d.err = fmt.Errorf("reading %v last void bytes: %w", pad, d.err)
+	padding := d.take(padding4(size + header))
+	if d.err != nil {
+		return nil
+	}
+	for _, value := range padding {
+		if value != 0 {
+			d.err = fmt.Errorf("nonzero TL bytes padding")
 			return nil
 		}
-
-		for _, b := range voidBytes[:pad] {
-			if b != 0 {
-				d.err = fmt.Errorf("some of void bytes doesn't equal zero: %#v", voidBytes[:pad])
-				return nil
-			}
-		}
 	}
+	if len(borrow) > 0 && borrow[0] {
+		return payload
+	}
+	var result []byte
+	if len(payload) >= largeBufferThreshold {
+		holder := LargeBytePool.Get().(*[]byte)
+		if cap(*holder) < len(payload) {
+			*holder = make([]byte, len(payload))
+		}
+		result = (*holder)[:len(payload)]
+	} else {
+		result = make([]byte, len(payload))
+	}
+	copy(result, payload)
+	return result
+}
 
-	return buf
+func (d *Decoder) PopString() string { return string(d.PopMessage(true)) }
+
+func (d *Decoder) SetError(err error) {
+	if d.err == nil {
+		d.err = err
+	}
+}
+
+// PopVectorLen validates the vector header and allocation bounds. Generated
+// decoders pass the in-memory element size before allocating their typed slice.
+func (d *Decoder) PopVectorLen(elementSize uintptr) int {
+	crc := d.PopCRC()
+	if d.err != nil {
+		return 0
+	}
+	if crc != CrcVector {
+		d.err = fmt.Errorf("not a vector: 0x%08x", crc)
+		return 0
+	}
+	size := d.PopUint()
+	if d.err != nil {
+		return 0
+	}
+	if size > maxVectorElements || uint64(size)*4 > uint64(d.remaining()) || uint64(size)*uint64(elementSize) > 64*1024*1024 {
+		d.err = fmt.Errorf("invalid vector size %d (remaining %d)", size, d.remaining())
+		return 0
+	}
+	return int(size)
+}
+
+func (d *Decoder) PopObject() Object { return d.decodeRegisteredObject() }
+
+func PopObjectAs[T Object](d *Decoder) T {
+	var result T
+	obj := d.decodeRegisteredObject()
+	if d.err != nil {
+		return result
+	}
+	result, ok := obj.(T)
+	if !ok {
+		d.err = fmt.Errorf("decoded %T cannot be assigned to %T", obj, result)
+	}
+	return result
 }

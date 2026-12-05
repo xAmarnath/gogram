@@ -10,9 +10,10 @@ import (
 )
 
 var (
-	registryMu  sync.RWMutex
-	objectByCrc = make(map[uint32]reflect.Type)
-	enumCrcs    = make(map[uint32]struct{})
+	registryMu      sync.RWMutex
+	objectByCrc     = make(map[uint32]reflect.Type)
+	enumCrcs        = make(map[uint32]struct{})
+	objectFactories = make(map[uint32]func() Object)
 )
 
 func lookupObjectType(crc uint32) (reflect.Type, bool) {
@@ -42,6 +43,9 @@ func registerObject(o Object) {
 		panic("object is nil")
 	}
 	objectByCrc[o.CRC()] = reflect.TypeOf(o)
+	if factory, ok := o.(ObjectFactory); ok {
+		objectFactories[o.CRC()] = factory.NewTLObject
+	}
 }
 
 func registerEnum(o Object) {
@@ -68,6 +72,9 @@ func RegisterObject(o Object, customCRC uint32) {
 		panic(fmt.Errorf("object with that crc already registered as %v: 0x%08x", val.String(), customCRC))
 	}
 	objectByCrc[customCRC] = reflect.TypeOf(o)
+	if factory, ok := o.(ObjectFactory); ok {
+		objectFactories[customCRC] = factory.NewTLObject
+	}
 }
 
 func RegisterEnums(enums ...Object) {
@@ -80,4 +87,12 @@ func RegisterEnums(enums ...Object) {
 
 		registerEnum(e)
 	}
+}
+
+func lookupObjectConstructor(crc uint32) (reflect.Type, func() Object, bool) {
+	registryMu.RLock()
+	t, ok := objectByCrc[crc]
+	factory := objectFactories[crc]
+	registryMu.RUnlock()
+	return t, factory, ok
 }

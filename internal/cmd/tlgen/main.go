@@ -49,6 +49,12 @@ func main() {
 	hasFlags := false
 	tuiMode := false
 	for _, arg := range os.Args {
+		if arg == "--codecs" {
+			if err := gen.GenerateCodecs(desLOC); err != nil {
+				log.Fatal(err)
+			}
+			return
+		}
 		if arg == "-f" {
 			aeq.Force = true
 			hasFlags = true
@@ -260,6 +266,9 @@ func root(tlfile, outdir string, d bool, rlayer string) error {
 	if err != nil {
 		log.Printf("ERROR: Code generation failed: %+v\n", err)
 		return fmt.Errorf("generate code: %w", err)
+	}
+	if err := gen.GenerateCodecs(outdir); err != nil {
+		return err
 	}
 
 	log.Printf("INFO: Code generation completed in %v\n", time.Since(startTime))

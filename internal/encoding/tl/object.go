@@ -75,3 +75,9 @@ func UnwrapNativeTypes(in Object) any {
 		return in
 	}
 }
+
+// DecoderCodec is implemented by generated schema codecs. The constructor CRC
+// has already been consumed when DecodeTL is called.
+type DecoderCodec interface{ DecodeTL(*Decoder) error }
+
+type ObjectFactory interface{ NewTLObject() Object }

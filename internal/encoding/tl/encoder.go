@@ -9,28 +9,49 @@ import (
 	"sync"
 )
 
-var bufferPool = sync.Pool{
-	New: func() any {
-		return bytes.NewBuffer(make([]byte, 8*1024)) // 8kb
-	},
+var marshalPool sync.Pool
+
+const marshalMinCapacity = 1024
+const marshalMaxCapacity = 256 * 1024
+
+// An optional destination is appended to; on error its original length is returned.
+func Marshal(v any, dst ...[]byte) ([]byte, error) {
+	var e *Encoder
+	if value := marshalPool.Get(); value != nil {
+		e = value.(*Encoder)
+	} else {
+		e = &Encoder{buf: make([]byte, 0, marshalMinCapacity)}
+	}
+	storage := e.buf
+	if len(dst) > 0 {
+		e.buf = dst[0]
+	}
+	e.PutObject(v)
+	var result []byte
+	err := e.err
+	if len(dst) > 0 {
+		result = e.buf
+		if err != nil {
+			result = dst[0]
+		}
+		e.buf = storage
+	} else if err == nil {
+		result = bytes.Clone(e.buf)
+	}
+	releaseMarshalEncoder(e)
+	return result, err
 }
 
-func Marshal(v any) ([]byte, error) {
-	buf := bufferPool.Get().(*bytes.Buffer)
-	defer func() {
-		if buf.Cap() <= 1024*1024 {
-			bufferPool.Put(buf)
-		}
-	}()
-	buf.Reset()
-
-	encoder := NewEncoder(buf)
-	encoder.encodeValue(reflect.ValueOf(v))
-	if err := encoder.CheckErr(); err != nil {
-		return nil, err
+func releaseMarshalEncoder(e *Encoder) {
+	capacity := cap(e.buf)
+	if capacity > marshalMaxCapacity {
+		return
 	}
-
-	return bytes.Clone(buf.Bytes()), nil
+	e.buf = e.buf[:0]
+	e.err = nil
+	e.depth = 0
+	e.w = nil
+	marshalPool.Put(e)
 }
 
 func (c *Encoder) encodeValue(value reflect.Value) {
@@ -55,7 +76,9 @@ func (c *Encoder) encodeValue(value reflect.Value) {
 		if c.err != nil {
 			return
 		}
-		c.err = m.MarshalTL(c)
+		if err := m.MarshalTL(c); err != nil {
+			c.err = err
+		}
 		return
 	}
 
