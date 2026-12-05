@@ -1802,8 +1802,11 @@ func (c *Client) handleAlbum(packed *NewMessage) {
 }
 
 func (c *Client) fetchPeersBeforeUpdate(m Message, pts int32) {
+	if !c.needsMessageProcessing(m) {
+		return
+	}
 	if msg, ok := m.(*MessageObj); ok && msg != nil && pts > 0 {
-		if (c.IdInCache(c.GetPeerID(msg.FromID)) || func() bool {
+		if (msg.FromID == nil || c.IdInCache(c.GetPeerID(msg.FromID)) || func() bool {
 			_, ok := msg.FromID.(*PeerChat)
 			return ok
 		}()) && (c.IdInCache(c.GetPeerID(msg.PeerID)) || func() bool {
@@ -1826,9 +1829,15 @@ func (c *Client) fetchPeersBeforeUpdate(m Message, pts int32) {
 }
 
 func (c *Client) fetchChannelPeersBeforeUpdate(m Message, pts int32) {
+	if !c.needsMessageProcessing(m) {
+		return
+	}
 	msg, ok := m.(*MessageObj)
 	if !ok {
 		c.handleMessageUpdate(m, false)
+		return
+	}
+	if msg == nil {
 		return
 	}
 	peerCached := c.IdInCache(c.GetPeerID(msg.PeerID))
@@ -1845,6 +1854,30 @@ func (c *Client) fetchChannelPeersBeforeUpdate(m Message, pts int32) {
 		c.FetchChannelDifference(peer.ChannelID, currentPts, 10)
 	}
 	c.handleMessageUpdate(msg, false)
+}
+
+func (c *Client) needsMessageProcessing(m Message) bool {
+	msg, ok := m.(*MessageObj)
+	if !ok || msg == nil || !msg.Out {
+		return true
+	}
+	d := c.dispatcher
+	d.RLock()
+	defer d.RUnlock()
+	if msg.GroupedID != 0 && len(d.albumHandles) > 0 {
+		return true
+	}
+	for _, handles := range d.messageHandles {
+		for _, h := range handles {
+			h.metaMu.RLock()
+			outgoing := containsFilter(h.Filters, IsOutgoing)
+			h.metaMu.RUnlock()
+			if outgoing {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (c *Client) handleEditUpdate(update Message, pts int32) {

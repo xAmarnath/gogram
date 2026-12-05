@@ -254,6 +254,7 @@ func (t *httpTransport) longPoll() {
 		req, err := http.NewRequestWithContext(ctx, "POST", t.url, bytes.NewReader(nil))
 		if err != nil {
 			cancel()
+			t.pushErr(fmt.Errorf("http poll request: %w", err))
 			return
 		}
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -266,6 +267,7 @@ func (t *httpTransport) longPoll() {
 			if t.isClosed() {
 				return
 			}
+			t.pushErr(fmt.Errorf("http poll: %w", err))
 			return
 		}
 		body, readErr := readHTTPBody(resp.Body)
@@ -276,6 +278,7 @@ func (t *httpTransport) longPoll() {
 			return
 		}
 		if resp.StatusCode != http.StatusOK {
+			t.pushErr(fmt.Errorf("http poll status %d", resp.StatusCode))
 			return
 		}
 		if len(body) == 0 {
