@@ -25,28 +25,22 @@ func MessageKey(authKey, msgPadded []byte, decode bool) []byte {
 	if len(authKey) != 256 {
 		return nil
 	}
-	var x int
+	key := messageKey(authKey, msgPadded, decode)
+	return key[:]
+}
+
+func messageKey(authKey, msgPadded []byte, decode bool) (key [16]byte) {
+	x := 0
 	if decode {
 		x = 8
-	} else {
-		x = 0
 	}
-
-	// `msg_key_large = SHA256 (substr (auth_key, 88+x, 32) + plaintext + random_padding);`
-	var msgKeyLarge [sha256.Size]byte
-	{
-		h := sha256.New()
-
-		substr := authKey[88+x:]
-		_, _ = h.Write(substr[:32])
-		_, _ = h.Write(msgPadded)
-
-		h.Sum(msgKeyLarge[:0])
-	}
-	r := make([]byte, 16)
-	// `msg_key = substr (msg_key_large, 8, 16);`
-	copy(r, msgKeyLarge[8:8+16])
-	return r
+	h := sha256.New()
+	_, _ = h.Write(authKey[88+x : 120+x])
+	_, _ = h.Write(msgPadded)
+	var digest [sha256.Size]byte
+	h.Sum(digest[:0])
+	copy(key[:], digest[8:24])
+	return key
 }
 
 func Encrypt(msg, authKey []byte) (out, msgKey []byte, _ error) {
@@ -57,30 +51,36 @@ func encrypt(msg, authKey []byte, decode bool) (out, msgKey []byte, _ error) {
 	if len(authKey) != 256 {
 		return nil, nil, ErrKeySize
 	}
-	padding := 16 + (16-(len(msg)%16))&15
-	data := make([]byte, len(msg)+padding)
-	n := copy(data, msg)
-
-	// Fill padding using secure PRNG.
-	//
-	// See https://core.telegram.org/mtproto/description#encrypted-message-encrypted-data.
-	if _, err := rand.Read(data[n:]); err != nil {
-		return nil, nil, err
-	}
-
-	msgKey = MessageKey(authKey, data, decode)
-	aesKey, aesIV := aesKeys(msgKey[:], authKey, decode)
-
-	c, err := NewCipher(aesKey[:], aesIV[:])
+	data := make([]byte, len(msg), len(msg)+PaddingSize(len(msg)))
+	copy(data, msg)
+	out, key, err := EncryptInPlace(data, authKey, decode)
 	if err != nil {
 		return nil, nil, err
 	}
+	return out, key[:], nil
+}
 
-	out = make([]byte, len(data))
-	if err := c.DoAES256IGEencrypt(data, out); err != nil {
-		return nil, nil, err
+func PaddingSize(size int) int { return 16 + (16-size%16)&15 }
+
+func EncryptInPlace(msg, authKey []byte, decode bool) (out []byte, msgKey [16]byte, err error) {
+	if len(authKey) != 256 {
+		return nil, msgKey, ErrKeySize
 	}
-
+	size := len(msg)
+	out = append(msg, make([]byte, PaddingSize(size))...)
+	// https://core.telegram.org/mtproto/description#encrypted-message-encrypted-data
+	if err := utils.ReadRandomPadding(out[size:]); err != nil {
+		return nil, msgKey, err
+	}
+	msgKey = messageKey(authKey, out, decode)
+	aesKey, aesIV := aesKeys(msgKey[:], authKey, decode)
+	c, err := NewCipher(aesKey[:], aesIV[:])
+	if err != nil {
+		return nil, msgKey, err
+	}
+	if err := c.DoAES256IGEencrypt(out, out); err != nil {
+		return nil, msgKey, err
+	}
 	return out, msgKey, nil
 }
 
@@ -286,36 +286,8 @@ func aesKeysV1(msgKey, authKey []byte, decode bool) (aesKey, aesIv [32]byte) {
 // It returns the ciphertext and msg_key (128-bit).
 // computeSecretChatAesKeyIV computes AES key and IV for secret chat encryption (MTProto 2.0)
 func computeSecretChatAesKeyIV(msgKey, key []byte, isOriginator bool) (aesKey, aesIV []byte) {
-	x := 0
-	if !isOriginator {
-		x = 8
-	}
-
-	// sha256_a = SHA256(msg_key + substr(key, x, 36))
-	sha256A := sha256.New()
-	sha256A.Write(msgKey)
-	sha256A.Write(key[x : x+36])
-	hashA := sha256A.Sum(nil)
-
-	// sha256_b = SHA256(substr(key, 40+x, 36) + msg_key)
-	sha256B := sha256.New()
-	sha256B.Write(key[40+x : 40+x+36])
-	sha256B.Write(msgKey)
-	hashB := sha256B.Sum(nil)
-
-	// aes_key = substr(sha256_a, 0, 8) + substr(sha256_b, 8, 16) + substr(sha256_a, 24, 8)
-	aesKey = make([]byte, 32)
-	copy(aesKey[0:8], hashA[0:8])
-	copy(aesKey[8:24], hashB[8:24])
-	copy(aesKey[24:32], hashA[24:32])
-
-	// aes_iv = substr(sha256_b, 0, 8) + substr(sha256_a, 8, 16) + substr(sha256_b, 24, 8)
-	aesIV = make([]byte, 32)
-	copy(aesIV[0:8], hashB[0:8])
-	copy(aesIV[8:24], hashA[8:24])
-	copy(aesIV[24:32], hashB[24:32])
-
-	return aesKey, aesIV
+	k, iv := aesKeys(msgKey, key, !isOriginator)
+	return k[:], iv[:]
 }
 
 func encryptV1(plaintext, authKey []byte, decode bool) (out, msgKey []byte, _ error) {
@@ -347,8 +319,8 @@ func encryptV1(plaintext, authKey []byte, decode bool) (out, msgKey []byte, _ er
 		return nil, nil, err
 	}
 
-	out = make([]byte, len(data))
-	if err := c.DoAES256IGEencrypt(data, out); err != nil {
+	out = data
+	if err := c.DoAES256IGEencrypt(out, out); err != nil {
 		return nil, nil, err
 	}
 
@@ -422,8 +394,8 @@ func EncryptMessageMTProto(key []byte, plaintext []byte, isOriginator bool) (msg
 		return nil, nil, err
 	}
 
-	encrypted = make([]byte, len(dataWithLength))
-	if err = cipher.DoAES256IGEencrypt(dataWithLength, encrypted); err != nil {
+	encrypted = dataWithLength
+	if err = cipher.DoAES256IGEencrypt(encrypted, encrypted); err != nil {
 		return nil, nil, err
 	}
 

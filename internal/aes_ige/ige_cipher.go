@@ -6,13 +6,14 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 )
 
 type Cipher struct {
 	block              cipher.Block
-	previousCiphertext [aes.BlockSize]byte
-	previousPlaintext  [aes.BlockSize]byte
+	previousCiphertext [2]uint64
+	previousPlaintext  [2]uint64
 }
 
 func NewCipher(key, iv []byte) (*Cipher, error) {
@@ -24,12 +25,12 @@ func NewCipher(key, iv []byte) (*Cipher, error) {
 		return nil, fmt.Errorf("creating new cipher: %w", err)
 	}
 	c := &Cipher{block: block}
-	copy(c.previousCiphertext[:], iv[:aes.BlockSize])
-	copy(c.previousPlaintext[:], iv[aes.BlockSize:])
+	c.previousCiphertext = [2]uint64{binary.LittleEndian.Uint64(iv[:8]), binary.LittleEndian.Uint64(iv[8:16])}
+	c.previousPlaintext = [2]uint64{binary.LittleEndian.Uint64(iv[16:24]), binary.LittleEndian.Uint64(iv[24:])}
 	return c, nil
 }
 
-// DoAES256IGEencrypt supports separate buffers or exact in-place operation.
+// DoAES256IGEencrypt supports overlapping buffers.
 // A Cipher retains its chaining state and must not be used concurrently.
 func (c *Cipher) DoAES256IGEencrypt(in, out []byte) error {
 	if err := isCorrectData(in); err != nil {
@@ -38,24 +39,25 @@ func (c *Cipher) DoAES256IGEencrypt(in, out []byte) error {
 	if len(out) < len(in) {
 		return fmt.Errorf("IGE output is shorter than input")
 	}
-	var plain, block [aes.BlockSize]byte
+	copy(out, in)
+	in = out[:len(in)]
+	previousCiphertext, previousPlaintext := c.previousCiphertext, c.previousPlaintext
 	for i := 0; i < len(in); i += aes.BlockSize {
-		copy(plain[:], in[i:i+aes.BlockSize])
-		for j := range block {
-			block[j] = plain[j] ^ c.previousCiphertext[j]
-		}
-		c.block.Encrypt(block[:], block[:])
-		for j := range block {
-			block[j] ^= c.previousPlaintext[j]
-		}
-		copy(out[i:], block[:])
-		c.previousCiphertext = block
-		c.previousPlaintext = plain
+		plain := [2]uint64{binary.LittleEndian.Uint64(in[i:]), binary.LittleEndian.Uint64(in[i+8:])}
+		block := out[i : i+aes.BlockSize]
+		binary.LittleEndian.PutUint64(block, plain[0]^previousCiphertext[0])
+		binary.LittleEndian.PutUint64(block[8:], plain[1]^previousCiphertext[1])
+		c.block.Encrypt(block, block)
+		previousCiphertext = [2]uint64{binary.LittleEndian.Uint64(block) ^ previousPlaintext[0], binary.LittleEndian.Uint64(block[8:]) ^ previousPlaintext[1]}
+		binary.LittleEndian.PutUint64(block, previousCiphertext[0])
+		binary.LittleEndian.PutUint64(block[8:], previousCiphertext[1])
+		previousPlaintext = plain
 	}
+	c.previousCiphertext, c.previousPlaintext = previousCiphertext, previousPlaintext
 	return nil
 }
 
-// DoAES256IGEdecrypt supports separate buffers or exact in-place operation.
+// DoAES256IGEdecrypt supports overlapping buffers.
 func (c *Cipher) DoAES256IGEdecrypt(in, out []byte) error {
 	if err := isCorrectData(in); err != nil {
 		return err
@@ -63,20 +65,21 @@ func (c *Cipher) DoAES256IGEdecrypt(in, out []byte) error {
 	if len(out) < len(in) {
 		return fmt.Errorf("IGE output is shorter than input")
 	}
-	var encrypted, block [aes.BlockSize]byte
+	copy(out, in)
+	in = out[:len(in)]
+	previousCiphertext, previousPlaintext := c.previousCiphertext, c.previousPlaintext
 	for i := 0; i < len(in); i += aes.BlockSize {
-		copy(encrypted[:], in[i:i+aes.BlockSize])
-		for j := range block {
-			block[j] = encrypted[j] ^ c.previousPlaintext[j]
-		}
-		c.block.Decrypt(block[:], block[:])
-		for j := range block {
-			block[j] ^= c.previousCiphertext[j]
-		}
-		copy(out[i:], block[:])
-		c.previousCiphertext = encrypted
-		c.previousPlaintext = block
+		encrypted := [2]uint64{binary.LittleEndian.Uint64(in[i:]), binary.LittleEndian.Uint64(in[i+8:])}
+		block := out[i : i+aes.BlockSize]
+		binary.LittleEndian.PutUint64(block, encrypted[0]^previousPlaintext[0])
+		binary.LittleEndian.PutUint64(block[8:], encrypted[1]^previousPlaintext[1])
+		c.block.Decrypt(block, block)
+		previousPlaintext = [2]uint64{binary.LittleEndian.Uint64(block) ^ previousCiphertext[0], binary.LittleEndian.Uint64(block[8:]) ^ previousCiphertext[1]}
+		binary.LittleEndian.PutUint64(block, previousPlaintext[0])
+		binary.LittleEndian.PutUint64(block[8:], previousPlaintext[1])
+		previousCiphertext = encrypted
 	}
+	c.previousCiphertext, c.previousPlaintext = previousCiphertext, previousPlaintext
 	return nil
 }
 
@@ -100,41 +103,19 @@ func aesKeys(msgKey, authKey []byte, decode bool) (aesKey, aesIv [32]byte) {
 		x = 0
 	}
 
-	// aes_key = substr (sha256_a, 0, 8) + substr (sha256_b, 8, 16) + substr (sha256_a, 24, 8);
-	computeAesKey := func(sha256a, sha256b []byte) (v [32]byte) {
-		n := copy(v[:], sha256a[:8])
-		n += copy(v[n:], sha256b[8:16+8])
-		copy(v[n:], sha256a[24:24+8])
-		return v
-	}
-	// aes_iv = substr (sha256_b, 0, 8) + substr (sha256_a, 8, 16) + substr (sha256_b, 24, 8);
-	computeAesIV := func(sha256b, sha256a []byte) (v [32]byte) {
-		n := copy(v[:], sha256a[:8])
-		n += copy(v[n:], sha256b[8:16+8])
-		copy(v[n:], sha256a[24:24+8])
-		return v
-	}
-
-	var sha256a, sha256b [sha256.Size]byte
-	// sha256_a = SHA256 (msg_key + substr (auth_key, x, 36));
-	{
-		h := sha256.New()
-
-		_, _ = h.Write(msgKey)
-		_, _ = h.Write(authKey[x : x+36])
-
-		h.Sum(sha256a[:0])
-	}
-	// sha256_b = SHA256 (substr (auth_key, 40+x, 36) + msg_key);
-	{
-		h := sha256.New()
-
-		substr := authKey[40+x:]
-		_, _ = h.Write(substr[:36])
-		_, _ = h.Write(msgKey)
-
-		h.Sum(sha256b[:0])
-	}
-
-	return computeAesKey(sha256a[:], sha256b[:]), computeAesIV(sha256a[:], sha256b[:])
+	// https://core.telegram.org/mtproto/description#defining-aes-key-and-initialization-vector
+	var input [52]byte
+	copy(input[:16], msgKey)
+	copy(input[16:], authKey[x:x+36])
+	a := sha256.Sum256(input[:])
+	copy(input[:36], authKey[40+x:76+x])
+	copy(input[36:], msgKey)
+	b := sha256.Sum256(input[:])
+	copy(aesKey[:8], a[:8])
+	copy(aesKey[8:24], b[8:24])
+	copy(aesKey[24:], a[24:])
+	copy(aesIv[:8], b[:8])
+	copy(aesIv[8:24], a[8:24])
+	copy(aesIv[24:], b[24:])
+	return aesKey, aesIv
 }
