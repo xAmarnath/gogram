@@ -342,6 +342,7 @@ func (c *Client) setupDispatcher() {
 	}
 
 	c.AddCustomServerRequestHandler(handleUpdaterWrapper)
+	c.MTProto.AddRPCResponseHandler(c.handleRPCUpdates)
 }
 
 // setupRawUpdates installs a raw-update fan-out that bypasses the pts/qts
