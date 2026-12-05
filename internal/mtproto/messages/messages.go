@@ -175,17 +175,6 @@ type MessageInformator interface {
 	GetAuthKey() []byte
 }
 
-type packetInfo struct {
-	key           []byte
-	salt, session int64
-	seq           int32
-}
-
-func (p packetInfo) GetAuthKey() []byte   { return p.key }
-func (p packetInfo) GetSessionID() int64  { return p.session }
-func (p packetInfo) GetServerSalt() int64 { return p.salt }
-func (p packetInfo) GetSeqNo() int32      { return p.seq }
-
 // AuthKeyForPacket permits a client rotating temporary keys to decrypt late
 // replies with the key named in their authenticated envelope.
 func AuthKeyForPacket(client MessageInformator, packet []byte) (key, hash []byte) {
@@ -193,12 +182,6 @@ func AuthKeyForPacket(client MessageInformator, packet []byte) (key, hash []byte
 		return resolver.GetAuthKeyForHash(packet[:8]), packet[:8]
 	}
 	return client.GetAuthKey(), nil
-}
-
-func serializePacket(client MessageInformator, msg []byte, messageID int64, seqNo int32) []byte {
-	data := make([]byte, 32+len(msg))
-	putPacket(data, msg, messageID, seqNo, client.GetServerSalt(), client.GetSessionID())
-	return data
 }
 
 func putPacket(data, msg []byte, messageID int64, seqNo int32, salt, session int64) {

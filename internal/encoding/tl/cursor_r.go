@@ -45,22 +45,6 @@ type Decoder struct {
 	expectedTypes []reflect.Type
 }
 
-// NewDecoder returns a new decoder that reads from r.
-//
-// Note: The decoder cannot work with partial data. The entire input must be read before decoding can begin.
-func NewDecoder(r io.Reader) (*Decoder, error) {
-	const maxDecoderInput = 64 * 1024 * 1024
-	data, err := io.ReadAll(io.LimitReader(r, maxDecoderInput+1))
-	if len(data) > maxDecoderInput {
-		return nil, fmt.Errorf("decoder input exceeds 64 MiB")
-	}
-	if err != nil {
-		return nil, fmt.Errorf("reading data before decoding: %w", err)
-	}
-
-	return &Decoder{buf: data}, nil
-}
-
 // NewDecoderBytes returns a new decoder that reads from b.
 func NewDecoderBytes(b []byte) *Decoder {
 	return &Decoder{buf: b}
@@ -108,8 +92,7 @@ func (d *Decoder) take(size int) []byte {
 	d.pos += size
 	return result
 }
-func (d *Decoder) remaining() int  { return len(d.buf) - d.pos }
-func (d *Decoder) read(buf []byte) { copy(buf, d.take(len(buf))) }
+func (d *Decoder) remaining() int { return len(d.buf) - d.pos }
 func (d *Decoder) unread(count int) {
 	if count < 0 || count > d.pos {
 		if d.err == nil {

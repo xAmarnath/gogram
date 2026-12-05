@@ -189,8 +189,8 @@ func GenerateCodecs(outdir string) error {
 				return fmt.Errorf("non-bool bitflag %s.%s", name, f.name)
 			}
 		}
-		fmt.Fprintf(&out, "func (*%s) NewTLObject() tl.Object { return new(%s) }\n", name, name)
-		fmt.Fprintf(&out, "func (p *%s) MarshalTL(e *tl.Encoder) error {\n", name)
+		fmt.Fprintf(&out, "\nfunc (*%s) NewTLObject() tl.Object { return new(%s) }\n", name, name)
+		fmt.Fprintf(&out, "\nfunc (p *%s) MarshalTL(e *tl.Encoder) error {\n", name)
 		for i, index := range ct.flags {
 			if index >= 0 {
 				fmt.Fprintf(&out, "var flags%d uint32; _ = flags%d\n", i+1, i+1)
@@ -229,7 +229,7 @@ func GenerateCodecs(outdir string) error {
 			}
 		}
 		fmt.Fprintln(&out, "return e.CheckErr()\n}")
-		fmt.Fprintf(&out, "func (p *%s) DecodeTL(d *tl.Decoder) error {\n", name)
+		fmt.Fprintf(&out, "\nfunc (p *%s) DecodeTL(d *tl.Decoder) error {\n", name)
 		for i, index := range ct.flags {
 			if index >= 0 {
 				fmt.Fprintf(&out, "var flags%d uint32; _ = flags%d\n", i+1, i+1)

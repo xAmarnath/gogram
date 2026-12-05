@@ -341,35 +341,10 @@ func Sha1Byte(input []byte) []byte {
 	return r[:]
 }
 
-func Sha1(input string) []byte {
-	r := sha1.Sum([]byte(input))
-	return r[:]
-}
-
 func RandomBytes(size int) []byte {
 	b := make([]byte, size)
 	_, _ = rand.Read(b)
 	return b
-}
-
-func Xor(dst, src []byte) {
-	for i := range dst {
-		dst[i] ^= src[i]
-	}
-}
-
-func RandomSenderID() string {
-	const chars = "abcdefghijklmnopqrstuvwxyz0123456789"
-	b := make([]byte, 2)
-	for i := range b {
-		buf := make([]byte, 1)
-		_, err := rand.Read(buf)
-		if err != nil {
-			return ""
-		}
-		b[i] = chars[int(buf[0])%len(chars)]
-	}
-	return string(b)
 }
 
 func OrDefault[T comparable](val, def T) T {

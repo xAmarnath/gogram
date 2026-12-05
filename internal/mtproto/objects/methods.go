@@ -24,20 +24,6 @@ func (*ReqPQParams) CRC() uint32 {
 	return 0x60469778
 }
 
-func ReqPQ(ctx context.Context, m requester, nonce *tl.Int128) (*ResPQ, error) {
-	data, err := m.MakeRequest(ctx, &ReqPQParams{Nonce: nonce})
-	if err != nil {
-		return nil, fmt.Errorf("sending ReqPQ: %w", err)
-	}
-
-	resp, ok := data.(*ResPQ)
-	if !ok {
-		return nil, errors.New("got invalid response type: " + reflect.TypeOf(data).String())
-	}
-
-	return resp, nil
-}
-
 type AuthBindTempAuthKeyParams struct {
 	PermAuthKeyID    int64
 	Nonce            int64

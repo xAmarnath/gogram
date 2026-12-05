@@ -808,10 +808,6 @@ func (es *ExSenders) cleanupLoop(done <-chan struct{}) {
 	}
 }
 
-func (es *ExSenders) cleanupIdleSenders() {
-	es.cleanupIdleSendersFor(nil)
-}
-
 func (es *ExSenders) cleanupIdleSendersFor(done <-chan struct{}) bool {
 	es.Lock()
 	if done != nil && es.cleanupDone != done {

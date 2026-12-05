@@ -18,9 +18,7 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -734,23 +732,4 @@ func (w *helloWriter) buildPermutation() [][]byte {
 		out[i] = sub.buf
 	}
 	return out
-}
-
-func ParseMTProxyURL(urlStr string) (*utils.Proxy, error) {
-	urlStr = strings.TrimPrefix(strings.TrimPrefix(urlStr, "tg://proxy?"), "https://t.me/proxy?")
-	params, err := url.ParseQuery(urlStr)
-	if err != nil {
-		return nil, fmt.Errorf("invalid mtproxy URL: %w", err)
-	}
-	server := params.Get("server")
-	portStr := params.Get("port")
-	secret := params.Get("secret")
-	if server == "" || portStr == "" || secret == "" {
-		return nil, errors.New("invalid mtproxy URL: missing server/port/secret")
-	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil || port <= 0 || port > 65535 {
-		return nil, fmt.Errorf("invalid mtproxy URL: bad port %q", portStr)
-	}
-	return &utils.Proxy{Type: "mtproxy", Host: server, Port: port, Secret: secret}, nil
 }

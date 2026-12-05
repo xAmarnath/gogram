@@ -16,13 +16,6 @@ var (
 	objectFactories = make(map[uint32]func() Object)
 )
 
-func lookupObjectType(crc uint32) (reflect.Type, bool) {
-	registryMu.RLock()
-	t, ok := objectByCrc[crc]
-	registryMu.RUnlock()
-	return t, ok
-}
-
 func RegisteredTypes() map[uint32]reflect.Type {
 	registryMu.RLock()
 	defer registryMu.RUnlock()

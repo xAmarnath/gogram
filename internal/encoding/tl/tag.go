@@ -121,7 +121,6 @@ var (
 	errTagKeySyntax   = errors.New("bad syntax for struct tag key")
 	errTagValueSyntax = errors.New("bad syntax for struct tag value")
 
-	errKeyNotSet   = errors.New("tag key does not exist")
 	errTagNotExist = errors.New("tag does not exist")
 )
 
@@ -243,28 +242,6 @@ func (t *Tags) Get(key string) (*Tag, error) {
 	}
 
 	return nil, errTagNotExist
-}
-
-// Set sets the given tag. If the tag key already exists it'll override it
-func (t *Tags) Set(tag *Tag) error {
-	if tag.Key == "" {
-		return errKeyNotSet
-	}
-
-	added := false
-	for i, tg := range t.tags {
-		if tg.Key == tag.Key {
-			added = true
-			t.tags[i] = tag
-		}
-	}
-
-	if !added {
-		// this means this is a new tag, add it
-		t.tags = append(t.tags, tag)
-	}
-
-	return nil
 }
 
 const (

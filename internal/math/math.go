@@ -6,34 +6,11 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"fmt"
-	"math"
 	"math/big"
 	"math/bits"
 
 	ige "github.com/xAmarnath/gogram/internal/aes_ige"
 )
-
-// DoRSAencrypt encrypts exactly one message block of size 255 bytes using the given public key.
-// This is a custom algorithm for MTProto. The Telegram documentation does not specify
-// whether this encryption follows OAEP or any other standard padding scheme.
-// Use only for MTProto protocol blocks, not for general-purpose RSA encryption.
-func DoRSAencrypt(block []byte, key *rsa.PublicKey) ([]byte, error) {
-	if key == nil || key.N == nil || key.N.Sign() <= 0 || key.N.BitLen() != 2048 || key.N.Bit(0) == 0 || key.E < 3 || key.E%2 == 0 {
-		return nil, fmt.Errorf("DoRSAencrypt: invalid RSA key")
-	}
-	if len(block) != math.MaxUint8 {
-		return nil, fmt.Errorf("DoRSAencrypt: block size must be %d bytes, got %d", math.MaxUint8, len(block))
-	}
-	z := big.NewInt(0).SetBytes(block)
-	exponent := big.NewInt(int64(key.E))
-
-	c := big.NewInt(0).Exp(z, exponent, key.N)
-
-	res := make([]byte, 256)
-	c.FillBytes(res)
-
-	return res, nil
-}
 
 // DoRSAPad implements the RSA_PAD scheme used by modern Telegram DCs (all CDN
 // DCs, and required for MTProto 2.0 handshakes). Spec:
