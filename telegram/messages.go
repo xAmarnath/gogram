@@ -1572,7 +1572,7 @@ func (c *Client) GetMessages(PeerID any, Opts ...*SearchOption) ([]NewMessage, e
 					messages = append(messages, *packMessage(c, msg))
 				}
 			}
-			if len(messages) >= int(opt.Limit) && opt.Limit != 0 {
+			if len(messages) >= int(opt.Limit) && opt.Limit > 0 {
 				return messages[:opt.Limit], nil
 			}
 			time.Sleep(time.Duration(opt.SleepThresholdMs) * time.Millisecond)
@@ -1607,12 +1607,14 @@ func (c *Client) GetMessages(PeerID any, Opts ...*SearchOption) ([]NewMessage, e
 		}
 
 		for {
-			remaining := int(opt.Limit) - len(messages)
-			if remaining <= 0 {
-				break
+			perReqLimit := int32(100)
+			if opt.Limit > 0 {
+				remaining := int(opt.Limit) - len(messages)
+				if remaining <= 0 {
+					break
+				}
+				perReqLimit = min(int32(remaining), 100)
 			}
-
-			perReqLimit := min(int32(remaining), 100)
 			params.Limit = perReqLimit
 
 			result, err = c.MessagesSearch(params)
@@ -1647,7 +1649,7 @@ func (c *Client) GetMessages(PeerID any, Opts ...*SearchOption) ([]NewMessage, e
 			}
 
 			messages = append(messages, fetchedMessages...)
-			if len(messages) >= int(opt.Limit) && opt.Limit != 0 {
+			if len(messages) >= int(opt.Limit) && opt.Limit > 0 {
 				messages = messages[:opt.Limit]
 				break
 			}
