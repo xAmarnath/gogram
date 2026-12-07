@@ -469,7 +469,41 @@ func (w *simpleLoggerWrapper) SetJSONMode(enabled bool) Logger { return w }
 func (w *simpleLoggerWrapper) Flush() error                    { return nil }
 func (w *simpleLoggerWrapper) Close() error                    { return nil }
 func (w *simpleLoggerWrapper) Clone() Logger                   { return w }
-func (w *simpleLoggerWrapper) CloneInternal() *utils.Logger    { return utils.NewLogger("") }
+
+// CloneInternal returns a *utils.Logger that forwards every entry to the
+// wrapped SimpleLogger. Internal layers (e.g. MTProto) require the concrete
+// *utils.Logger type; without this bridge they would log to a detached
+// default text logger instead of the user-provided implementation.
+func (w *simpleLoggerWrapper) CloneInternal() *utils.Logger {
+	l := utils.NewLogger("").SetLevel(utils.TraceLevel)
+	l.SetFormatter(&hookOnlyFormatter{})
+	l.AddHook(func(entry *utils.LogEntry) {
+		msg := entry.Message
+		if entry.Error != nil {
+			if msg != "" {
+				msg += " "
+			}
+			msg += "error=" + entry.Error.Error()
+		}
+		switch entry.Level {
+		case utils.TraceLevel, utils.DebugLevel:
+			w.simple.Debug(msg)
+		case utils.InfoLevel:
+			w.simple.Info(msg)
+		case utils.WarnLevel:
+			w.simple.Warn(msg)
+		default:
+			w.simple.Error(msg)
+		}
+	})
+	return l
+}
+
+// hookOnlyFormatter suppresses the utils.Logger's own formatted output, so
+// entries travel only through AddHook into the wrapped SimpleLogger.
+type hookOnlyFormatter struct{}
+
+func (hookOnlyFormatter) Format(*utils.LogEntry) string { return "" }
 
 func (w *simpleLoggerWrapper) Trace(msg any, args ...any) {
 	if w.simple.GetLevel() <= TraceLevel {
