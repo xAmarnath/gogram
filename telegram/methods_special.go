@@ -5,6 +5,7 @@ package telegram
 import (
 	"context"
 	"fmt"
+	"reflect"
 
 	"github.com/xAmarnath/gogram/internal/encoding/tl"
 )
@@ -125,6 +126,55 @@ func (c *Client) InvokeWithTakeout(takeoutID int64, query tl.Object) (tl.Object,
 	return data.(tl.Object), nil
 }
 
+// InvokeWithBusinessConnectionParams wraps a query for a Telegram Business bot connection.
+type InvokeWithBusinessConnectionParams struct {
+	ConnectionID string
+	Query        tl.Object
+}
+
+func (*InvokeWithBusinessConnectionParams) CRC() uint32 {
+	return 0xdd289f8e
+}
+
+// InvokeWithBusinessConnection sends query using the given business connection.
+// Call it on a client connected to the DC specified by BotBusinessConnection.
+// expectedTypes supplies a decoding hint for results such as primitive vectors.
+func (c *Client) InvokeWithBusinessConnection(connectionID string, query tl.Object, expectedTypes ...reflect.Type) (any, error) {
+	data, err := c.MakeRequest(context.Background(), &InvokeWithBusinessConnectionParams{
+		ConnectionID: connectionID,
+		Query:        query,
+	}, expectedTypes...)
+	if err != nil {
+		return nil, fmt.Errorf("sending InvokeWithBusinessConnection: %w", err)
+	}
+	return data, nil
+}
+
+// InvokeWithApnsSecretParams wraps a query with an Apple push verification response.
+type InvokeWithApnsSecretParams struct {
+	Nonce  string
+	Secret string
+	Query  tl.Object
+}
+
+func (*InvokeWithApnsSecretParams) CRC() uint32 {
+	return 0x0dae54f8
+}
+
+// InvokeWithApnsSecret sends query with the supplied Apple push verification response.
+// expectedTypes supplies a decoding hint for results such as primitive vectors.
+func (c *Client) InvokeWithApnsSecret(nonce, secret string, query tl.Object, expectedTypes ...reflect.Type) (any, error) {
+	data, err := c.MakeRequest(context.Background(), &InvokeWithApnsSecretParams{
+		Nonce:  nonce,
+		Secret: secret,
+		Query:  query,
+	}, expectedTypes...)
+	if err != nil {
+		return nil, fmt.Errorf("sending InvokeWithApnsSecret: %w", err)
+	}
+	return data, nil
+}
+
 // InvokeWithReCaptchaParams wraps a query with a token for a server-issued reCAPTCHA challenge.
 // invokeWithReCaptcha#adbb0f94 {X:Type} token:string query:!X = X;
 type InvokeWithReCaptchaParams struct {
@@ -177,6 +227,8 @@ func (c *Client) InvokeWithGooglePlayIntegrity(nonce, token string, query tl.Obj
 
 func init() {
 	tl.RegisterObjects(
+		&InvokeWithBusinessConnectionParams{},
+		&InvokeWithApnsSecretParams{},
 		&InvokeWithReCaptchaParams{},
 		&InvokeWithGooglePlayIntegrityParams{},
 	)

@@ -30505,6 +30505,40 @@ func (p *Invoice) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*InvokeWithApnsSecretParams) NewTLObject() tl.Object { return new(InvokeWithApnsSecretParams) }
+
+func (p *InvokeWithApnsSecretParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x0dae54f8)
+	e.PutString(p.Nonce)
+	e.PutString(p.Secret)
+	e.PutObject(p.Query)
+	return e.CheckErr()
+}
+
+func (p *InvokeWithApnsSecretParams) DecodeTL(d *tl.Decoder) error {
+	p.Nonce = d.PopString()
+	p.Secret = d.PopString()
+	p.Query = tl.PopObjectAs[tl.Object](d)
+	return d.CheckErr()
+}
+
+func (*InvokeWithBusinessConnectionParams) NewTLObject() tl.Object {
+	return new(InvokeWithBusinessConnectionParams)
+}
+
+func (p *InvokeWithBusinessConnectionParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xdd289f8e)
+	e.PutString(p.ConnectionID)
+	e.PutObject(p.Query)
+	return e.CheckErr()
+}
+
+func (p *InvokeWithBusinessConnectionParams) DecodeTL(d *tl.Decoder) error {
+	p.ConnectionID = d.PopString()
+	p.Query = tl.PopObjectAs[tl.Object](d)
+	return d.CheckErr()
+}
+
 func (*InvokeWithGooglePlayIntegrityParams) NewTLObject() tl.Object {
 	return new(InvokeWithGooglePlayIntegrityParams)
 }
