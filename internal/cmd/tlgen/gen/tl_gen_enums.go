@@ -38,7 +38,7 @@ func (*Generator) generateSpecificEnum(enumType string, enumValues []enum) []jen
 	opc := make([]jen.Code, len(enumValues))
 	cases := make([]jen.Code, len(enumValues))
 	for i, id := range enumValues {
-		name := goify(id.Name, true)
+		name := enumConstantName(enumType, id.Name)
 
 		opc[i] = jen.Id(name).Id(typeID).Op("=").Id(fmt.Sprintf("%#v", id.CRC))
 		cases[i] = jen.Case(jen.Id(typeID).Call(jen.Id(fmt.Sprintf("%#v", id.CRC)))).Block(jen.Return(jen.Lit(id.Name)))
@@ -65,4 +65,13 @@ func (*Generator) generateSpecificEnum(enumType string, enumValues []enum) []jen
 	)
 
 	return total
+}
+
+// Go types and constants share the package namespace.
+func enumConstantName(enumType, constructor string) string {
+	name := goify(constructor, true)
+	if name == goify(enumType, true) {
+		return name + "Crc"
+	}
+	return name
 }

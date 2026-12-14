@@ -139,9 +139,9 @@ func (g *Generator) getAllConstructors() (structs, enums []goifiedName) {
 		structs = append(structs, goify(method.Name+"Params", true))
 	}
 
-	for _, items := range g.schema.Enums {
-		for _, enum := range items {
-			enums = append(enums, goify(enum.Name, true))
+	for enumType, items := range g.schema.Enums {
+		for _, value := range items {
+			enums = append(enums, enumConstantName(enumType, value.Name))
 		}
 	}
 

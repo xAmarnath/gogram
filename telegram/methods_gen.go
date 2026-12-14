@@ -22356,9 +22356,9 @@ func (*UsersSetSecureValueErrorsParams) CRC() uint32 {
 }
 
 // Notify the user that the sent passport data contains some errors The user will not be able to re-submit their Passport data to you until the errors are fixed (the contents of the field for which you returned the error must change).
-func (c *Client) UsersSetSecureValueErrors(id InputUser, errorsw []SecureValueError) (bool, error) {
+func (c *Client) UsersSetSecureValueErrors(id InputUser, errors []SecureValueError) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &UsersSetSecureValueErrorsParams{
-		Errors: errorsw,
+		Errors: errors,
 		ID:     id,
 	})
 	if err != nil {

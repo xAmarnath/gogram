@@ -1,6 +1,7 @@
 package gen
 
 import (
+	"go/token"
 	"io"
 	"log"
 	"net/http"
@@ -192,47 +193,31 @@ func (g *Generator) generateMethodFunction(obj *tlparser.Method) jen.Code {
 		resp = jen.Index().Add(resp)
 	}
 
-	nuk := jen.Nil()
-	if obj.Response.Type == "Bool" && !obj.Response.IsList {
-		resp = jen.Op("").Qual("", "bool")
-		nuk = jen.Bool()
-	}
-
+	zero := g.methodResponseZero(obj.Response)
 	responses := []jen.Code{resp, jen.Error()}
+	names := methodParameterNames(obj)
 
-	//	data, err := c.MakeRequest(params)
-	//	if err != nil {
-	//		return nil, fmt.Errorf("sending AuthSendCode: %w", err)
-	//	}
-	//
-	//	resp, ok := data.(*AuthSentCode)
-	//	if !ok {
-	//		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(data))
-	//	}
-	//
-	//	return resp, nil
-
-	request := jen.Id("c").Dot("MakeRequest").Call(jen.Qual("context", "Background").Call(), g.generateMethodArgumentForMakingRequest(obj))
+	request := jen.Id("c").Dot("MakeRequest").Call(jen.Qual("context", "Background").Call(), generateMethodRequest(obj, names))
 	if obj.Response.IsList {
 		// Empty and primitive vectors have no constructor from which the decoder
 		// can infer their element type. Preserve the schema's result type.
 		request = jen.Id("c").Dot("MakeRequest").Call(
 			jen.Qual("context", "Background").Call(),
-			g.generateMethodArgumentForMakingRequest(obj),
+			generateMethodRequest(obj, names),
 			jen.Qual("reflect", "TypeOf").Call(resp.Clone().Call(jen.Nil())),
 		)
 	}
 
-	method := jen.Func().Params(jen.Id("c").Op("*").Id("Client")).Id(goify(obj.Name, true)).Params(g.generateArgumentsForMethod(obj)...).Params(responses...).Block(
+	method := jen.Func().Params(jen.Id("c").Op("*").Id("Client")).Id(goify(obj.Name, true)).Params(g.generateArgumentsForMethod(obj, names)...).Params(responses...).Block(
 		jen.List(jen.Id("responseData"), jen.Id("err")).Op(":=").Add(request),
 		jen.If(jen.Err().Op("!=").Nil()).Block(
-			jen.Return(nuk, jen.Qual("fmt", "Errorf").Call(jen.Lit("sending "+goify(obj.Name, true)+": %w"), jen.Err())),
+			jen.Return(zero.Clone(), jen.Qual("fmt", "Errorf").Call(jen.Lit("sending "+goify(obj.Name, true)+": %w"), jen.Err())),
 		),
 		jen.Line(),
 		jen.List(jen.Id("resp"), jen.Id("ok")).Op(":=").Id("responseData").Assert(resp),
 		jen.If(jen.Op("!").Id("ok")).Block(
 			jen.Return(
-				nuk,
+				zero.Clone(),
 				jen.Qual("fmt", "Errorf").Call(
 					jen.Lit("got invalid response type: %s"),
 					jen.Qual("reflect", "TypeOf").Call(jen.Id("responseData")),
@@ -245,48 +230,82 @@ func (g *Generator) generateMethodFunction(obj *tlparser.Method) jen.Code {
 	return method
 }
 
-func (g *Generator) generateArgumentsForMethod(obj *tlparser.Method) []jen.Code {
-	if len(obj.Parameters) == 0 {
-		return []jen.Code{}
+func (g *Generator) methodResponseZero(response tlparser.MethodResponse) *jen.Statement {
+	if response.IsList {
+		return jen.Nil()
 	}
+	switch response.Type {
+	case "Bool", "true":
+		return jen.Lit(false)
+	case "int", "long", "double":
+		return jen.Lit(0)
+	case "string":
+		return jen.Lit("")
+	}
+	if _, ok := g.schema.Enums[response.Type]; ok {
+		return jen.Lit(0)
+	}
+	return jen.Nil()
+}
+
+func methodParameterNames(obj *tlparser.Method) []string {
+	if len(obj.Parameters) > maximumPositionalArguments {
+		return nil
+	}
+	used := map[string]bool{
+		"c": true, "responseData": true, "err": true, "resp": true, "ok": true,
+		"context": true, "fmt": true, "reflect": true, "tl": true,
+		"nil": true, "false": true, "bool": true, "byte": true,
+		"int32": true, "int64": true, "float64": true, "string": true,
+	}
+
+	names := make([]string, len(obj.Parameters))
+	for i, param := range obj.Parameters {
+		if param.Type == "bitflags" {
+			continue
+		}
+		name := goify(param.Name, false)
+		for token.IsKeyword(name) || used[name] {
+			name += "_"
+		}
+		names[i] = name
+		used[name] = true
+	}
+	return names
+}
+
+func (g *Generator) generateArgumentsForMethod(obj *tlparser.Method, names []string) []jen.Code {
 	if len(obj.Parameters) > maximumPositionalArguments {
 		return []jen.Code{jen.Id("params").Op("*").Id(goify(obj.Name, true) + "Params")}
 	}
 
-	items := make([]jen.Code, 0)
-
-	for i, p := range obj.Parameters {
-		item := jen.Id(goify(p.Name, false))
-		if i == len(obj.Parameters)-1 || p.Type != obj.Parameters[i+1].Type || p.IsVector != obj.Parameters[i+1].IsVector {
-			if p.Type == "bitflags" {
-				continue
-			}
-
-			if p.IsVector {
-				item = item.Add(jen.Index(), g.typeIdFromSchemaType(p.Type))
-			} else {
-				item = item.Add(g.typeIdFromSchemaType(p.Type))
-			}
+	items := make([]jen.Code, 0, len(obj.Parameters))
+	for i, param := range obj.Parameters {
+		if names[i] == "" {
+			continue
 		}
-
+		item := jen.Id(names[i])
+		if i == len(obj.Parameters)-1 || param.Type != obj.Parameters[i+1].Type || param.IsVector != obj.Parameters[i+1].IsVector {
+			if param.IsVector {
+				item.Index()
+			}
+			item.Add(g.typeIdFromSchemaType(param.Type))
+		}
 		items = append(items, item)
 	}
 	return items
 }
 
-func (g *Generator) generateMethodArgumentForMakingRequest(obj *tlparser.Method) *jen.Statement {
+func generateMethodRequest(obj *tlparser.Method, names []string) *jen.Statement {
 	if len(obj.Parameters) > maximumPositionalArguments {
 		return jen.Id("params")
 	}
 
 	dict := jen.Dict{}
-	for _, p := range obj.Parameters {
-		if p.Type == "bitflags" {
-			continue
+	for i, param := range obj.Parameters {
+		if names[i] != "" {
+			dict[jen.Id(goify(param.Name, true))] = jen.Id(names[i])
 		}
-
-		dict[jen.Id(goify(p.Name, true))] = jen.Id(goify(p.Name, false))
 	}
-
 	return jen.Op("&").Id(goify(obj.Name, true) + "Params").Values(dict)
 }

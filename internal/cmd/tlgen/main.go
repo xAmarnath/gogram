@@ -110,10 +110,11 @@ func main() {
 			panic(err)
 		}
 
-		reg := regexp.MustCompile(`ApiVersion = \d+`)
-		str := string(currentLocalAPIVersion)
-		llayer := reg.FindString(str)
-		llayer = strings.TrimPrefix(llayer, "ApiVersion = ")
+		version := apiVersionPattern.FindSubmatch(currentLocalAPIVersion)
+		if version == nil {
+			log.Fatalf("ERROR: ApiVersion not found in %s", currentLocalAPIVersionFile)
+		}
+		llayer := string(version[1])
 		log.Printf("INFO: Local API version: %s\n", llayer)
 
 		remoteAPIVersion, rlayer, err := getSourceLAYER(llayer, aeq.Force)
@@ -165,7 +166,7 @@ func main() {
 		return
 	}
 
-	if err := root(os.Args[1], os.Args[2], aeq.D, getAPILayerFromFile(tlLOC)); err != nil {
+	if err := root(os.Args[1], os.Args[2], aeq.D, getAPILayerFromFile(os.Args[1])); err != nil {
 		fmt.Fprintf(os.Stderr, "%s\n", err)
 		os.Exit(1)
 	}
@@ -260,10 +261,7 @@ func root(tlfile, outdir string, d bool, rlayer string) error {
 	}
 
 	log.Println("INFO: Generating code...")
-	err = g.Generate(d)
-	log.Println("INFO: Applying minor fixes")
-	minorFixes(outdir, rlayer)
-	if err != nil {
+	if err := g.Generate(d); err != nil {
 		log.Printf("ERROR: Code generation failed: %+v\n", err)
 		return fmt.Errorf("generate code: %w", err)
 	}
@@ -271,181 +269,72 @@ func root(tlfile, outdir string, d bool, rlayer string) error {
 		return err
 	}
 
+	if err := updateLayerMetadata(outdir, rlayer); err != nil {
+		return fmt.Errorf("update layer metadata: %w", err)
+	}
+
 	log.Printf("INFO: Code generation completed in %v\n", time.Since(startTime))
 	fmt.Println("Generated code in", outdir, "in", time.Since(startTime))
 	return nil
 }
 
+var (
+	schemaLayerPattern = regexp.MustCompile(`(?m)^// LAYER[ \t]+([0-9]+)[ \t\r]*$`)
+	apiVersionPattern  = regexp.MustCompile(`(?m)^[ \t]*(?:const[ \t]+)?ApiVersion[ \t]*=[ \t]*([0-9]+)`)
+	readmeLayerPattern = regexp.MustCompile(`(?m)^#### Current Layer - \*\*([0-9]+)\*\* \(Updated on [0-9]{4}-[0-9]{2}-[0-9]{2}\)`)
+)
+
 func getAPILayerFromFile(tlfile string) string {
-	b, err := os.ReadFile(tlfile)
-
-	if err != nil {
-		return "0"
+	source, err := os.ReadFile(tlfile)
+	if err == nil {
+		if match := schemaLayerPattern.FindSubmatch(source); match != nil {
+			return string(match[1])
+		}
 	}
-
-	// last line:: // LAYER 176
-	lines := strings.Split(string(b), "\n")
-
-	if len(lines) < 2 {
-		return "0"
-	}
-
-	lastLine := lines[len(lines)-2]
-	if !strings.HasPrefix(lastLine, "// LAYER") {
-		return strings.TrimSpace(strings.TrimPrefix(lines[len(lines)-1], "// LAYER"))
-	}
-
-	return strings.TrimSpace(strings.TrimPrefix(lastLine, "// LAYER"))
+	return "0"
 }
 
-func minorFixes(outdir, layer string) {
-	log.Println("INFO: Starting minor fixes")
-	execWorkDir, err := os.Getwd()
-	if err != nil {
-		log.Printf("ERROR: Failed to get working directory: %v\n", err)
-		panic(err)
+func updateLayerMetadata(outdir, layer string) error {
+	if layer == "0" {
+		return nil
 	}
 
-	execWorkDir = filepath.Join(execWorkDir, outdir)
-	log.Printf("INFO: Applying minor fixes to generated code in %s\n", execWorkDir)
-	fmt.Println("Applying minor fixes to generated code in", execWorkDir)
+	constPath := filepath.Join(outdir, "const.go")
+	constSource, err := os.ReadFile(constPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	version := apiVersionPattern.FindSubmatchIndex(constSource)
+	if version == nil {
+		return nil
+	}
 
-	replace(filepath.Join(execWorkDir, "methods_gen.go"), "return bool", "return false")
-	replace(filepath.Join(execWorkDir, "methods_gen.go"), `errors []SecureValueError`, `errorsw []SecureValueError`)
-	replace(filepath.Join(execWorkDir, "methods_gen.go"), `responseData, err := c.MakeRequest(context.Background(), &UsersSetSecureValueErrorsParams{
-		Errors: errors,
-		ID:     id,
-	})`, `responseData, err := c.MakeRequest(context.Background(), &UsersSetSecureValueErrorsParams{
-		Errors: errorsw,
-		ID:     id,
-	})`)
-
-	replaceWithRegexp(filepath.Join(execWorkDir, "methods_gen.go"), `(?m)^\s*Chatlist\s*$`, "    Chatlist InputChatlistDialogFilter")
-
-	replace(filepath.Join(execWorkDir, "enums_gen.go"), `Null Null`, `NullCrc Null`)
-	replace(filepath.Join(execWorkDir, "enums_gen.go"), `MessagesMessageEmpty MessagesMessageEmpty`, `MessagesMessageEmptyCrc MessagesMessageEmpty`)
-
-	replace(filepath.Join(execWorkDir, "init_gen.go"), `Null,`, `NullCrc,`)
-	replace(filepath.Join(execWorkDir, "init_gen.go"), `MessagesMessageEmpty,`, `MessagesMessageEmptyCrc,`)
-
-	if layer != "0" {
-		// replace eg: ApiVersion = 181
-		file, err := os.OpenFile(filepath.Join(execWorkDir, "const.go"), os.O_RDWR|os.O_CREATE, 0600)
-		if err != nil {
-			panic(err)
+	if string(constSource[version[2]:version[3]]) != layer {
+		updated := string(constSource[:version[2]]) + layer + string(constSource[version[3]:])
+		if err := os.WriteFile(constPath, []byte(updated), 0600); err != nil {
+			return err
 		}
-
-		content, err := io.ReadAll(file)
-		if err != nil {
-			panic(err)
-		}
-
-		reg := regexp.MustCompile(`ApiVersion = \d+`)
-		str := string(content)
-
-		str = reg.ReplaceAllString(str, "ApiVersion = "+layer)
-		fmt.Println("Updated ApiVersion to", layer)
-
-		file.Truncate(0)
-		file.Seek(0, 0)
-
-		_, err = file.WriteString(str)
-		if err != nil {
-			panic(err)
-		}
-
-		// ALSO UPDATE README.md with ApiVersion
-
-		rdfile, err := os.OpenFile(filepath.Join(execWorkDir, "../README.md"), os.O_RDWR|os.O_CREATE, 0600)
-		if err != nil {
-			panic(err)
-		}
-
-		rdcontent, err := io.ReadAll(rdfile)
-		if err != nil {
-			panic(err)
-		}
-
-		// #### Current Layer - **174** (Updated on 2024-02-18)
-		reg = regexp.MustCompile(`#### Current Layer - \*\*\d+\*\* \(Updated on \d{4}-\d{2}-\d{2}\)`)
-		str = string(rdcontent)
-
-		str = reg.ReplaceAllString(str, "#### Current Layer - **"+layer+"** (Updated on "+time.Now().Format("2006-01-02")+")")
-		fmt.Println("Updated README.md with ApiVersion", layer)
-
-		rdfile.Truncate(0)
-		rdfile.Seek(0, 0)
-		rdfile.WriteString(str)
 	}
-}
 
-func replace(filename, old, new string) {
-	f, err := os.OpenFile(filename, os.O_RDWR|os.O_CREATE, 0600)
+	readmePath := filepath.Join(outdir, "..", "README.md")
+	readme, err := os.ReadFile(readmePath)
+	if os.IsNotExist(err) {
+		return nil
+	}
 	if err != nil {
-		panic(err)
+		return err
+	}
+	heading := readmeLayerPattern.FindSubmatchIndex(readme)
+	if heading == nil || string(readme[heading[2]:heading[3]]) == layer {
+		return nil
 	}
 
-	content, err := io.ReadAll(f)
-	if err != nil {
-		panic(err)
-	}
-
-	// fmt.Println("Replacing", old, "with", new, "in", filename)
-
-	str := string(content)
-	str = strings.ReplaceAll(str, old, new)
-
-	// truncate the file before writing
-	err = f.Truncate(0)
-	if err != nil {
-		panic(err)
-	}
-
-	_, err = f.Seek(0, 0)
-	if err != nil {
-		panic(err)
-	}
-
-	_, err = f.WriteString(str)
-	if err != nil {
-		panic(err)
-	}
-}
-
-func replaceWithRegexp(filename, old, new string) {
-	f, err := os.OpenFile(filename, os.O_RDWR|os.O_CREATE, 0600)
-	if err != nil {
-		panic(err)
-	}
-
-	content, err := io.ReadAll(f)
-	if err != nil {
-		panic(err)
-	}
-
-	// fmt.Println("Replacing", old, "with", new, "in", filename)
-
-	// regexp.MustCompile(`(?m)^Chatlist\s*$`).ReplaceAllString(string(content), "Chatlist InputChatlistDialogFilter")
-
-	str := string(content)
-	re := regexp.MustCompile(old)
-	str = re.ReplaceAllString(str, new)
-
-	// truncate the file before writing
-	err = f.Truncate(0)
-	if err != nil {
-		panic(err)
-	}
-
-	_, err = f.Seek(0, 0)
-	if err != nil {
-		panic(err)
-	}
-
-	_, err = f.WriteString(str)
-	if err != nil {
-		panic(err)
-	}
+	updated := string(readme[:heading[0]]) + "#### Current Layer - **" + layer +
+		"** (Updated on " + time.Now().Format("2006-01-02") + ")" + string(readme[heading[1]:])
+	return os.WriteFile(readmePath, []byte(updated), 0600)
 }
 
 func cleanComments(b []byte) []byte {
