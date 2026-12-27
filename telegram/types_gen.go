@@ -1197,6 +1197,7 @@ type Config struct {
 	RevokePmInbox           bool `tl:"flag:6,encoded_in_bitflags"`
 	BlockedMode             bool `tl:"flag:8,encoded_in_bitflags"`
 	ForceTryIpv6            bool `tl:"flag:14,encoded_in_bitflags"`
+	FpnvAllowed             bool `tl:"flag:17,encoded_in_bitflags"`
 	Date                    int32
 	Expires                 int32
 	TestMode                bool
@@ -1961,6 +1962,21 @@ type InlineBotWebView struct {
 
 func (*InlineBotWebView) CRC() uint32 {
 	return 0xb57295d5
+}
+
+type InputAiComposeStyle struct {
+	Emojify   bool               `tl:"flag:2,encoded_in_bitflags"`
+	Proofread bool               `tl:"flag:3,encoded_in_bitflags"`
+	Tone      InputAiComposeTone `tl:"flag:0"`
+	ToLang    string             `tl:"flag:1"`
+}
+
+func (*InputAiComposeStyle) CRC() uint32 {
+	return 0xa82101f0
+}
+
+func (*InputAiComposeStyle) FlagIndex() int {
+	return 0
 }
 
 // Event that occurred in the application.
@@ -2841,7 +2857,8 @@ func (*MessagesExportedChatInvites) CRC() uint32 {
 
 // Contains information about multiple forum topics
 type MessagesForumTopics struct {
-	OrderByCreateDate bool `tl:"flag:0,encoded_in_bitflags"`
+	OrderByCreateDate bool    `tl:"flag:0,encoded_in_bitflags"`
+	TopIcons          []int64 `tl:"flag:1"`
 	Count             int32
 	Topics            []ForumTopic
 	Messages          []Message
@@ -2851,7 +2868,7 @@ type MessagesForumTopics struct {
 }
 
 func (*MessagesForumTopics) CRC() uint32 {
-	return 0x367617d3
+	return 0xa9ce6e95
 }
 
 func (*MessagesForumTopics) FlagIndex() int {
@@ -2966,6 +2983,7 @@ func (*MessagesMyStickers) CRC() uint32 {
 
 // Dialog info of multiple peers
 type MessagesPeerDialogs struct {
+	Topics   []ForumTopic `tl:"flag:0"`
 	Dialogs  []Dialog
 	Messages []Message
 	Chats    []Chat
@@ -2974,7 +2992,11 @@ type MessagesPeerDialogs struct {
 }
 
 func (*MessagesPeerDialogs) CRC() uint32 {
-	return 0x3371c354
+	return 0xa749f3e5
+}
+
+func (*MessagesPeerDialogs) FlagIndex() int {
+	return 0
 }
 
 // Peer settings
@@ -3561,6 +3583,51 @@ func (*PaymentsStarGiftDepositPayload) CRC() uint32 {
 	return 0x725bb4eb
 }
 
+type PaymentsStarGiftOnchainOfferTx struct {
+	OfferID            int64
+	OfferAddress       string
+	ExpiresAt          int32
+	Message            *PaymentsStarGiftOnchainOfferTxMessage
+	GaslessMessage     *PaymentsStarGiftOnchainOfferTxMessage `tl:"flag:3"`
+	RentBudget         int64                                  `tl:"flag:0"`
+	ExecutionAllowance int64                                  `tl:"flag:0"`
+	ForwardAmount      int64                                  `tl:"flag:1"`
+	Fine               int64                                  `tl:"flag:2"`
+}
+
+func (*PaymentsStarGiftOnchainOfferTx) CRC() uint32 {
+	return 0xfe5681cf
+}
+
+func (*PaymentsStarGiftOnchainOfferTx) FlagIndex() int {
+	return 0
+}
+
+type PaymentsStarGiftOnchainOfferTxInitState struct {
+	Code []byte
+	Data []byte
+}
+
+func (*PaymentsStarGiftOnchainOfferTxInitState) CRC() uint32 {
+	return 0x8d6e475
+}
+
+type PaymentsStarGiftOnchainOfferTxMessage struct {
+	Destination string
+	Value       int64
+	Mode        int32
+	Body        []byte
+	InitState   *PaymentsStarGiftOnchainOfferTxInitState `tl:"flag:0"`
+}
+
+func (*PaymentsStarGiftOnchainOfferTxMessage) CRC() uint32 {
+	return 0x889c8615
+}
+
+func (*PaymentsStarGiftOnchainOfferTxMessage) FlagIndex() int {
+	return 0
+}
+
 // List of just the collectible attributes that may appear for a gift type once it's upgraded to a collectible gift.
 type PaymentsStarGiftUpgradeAttributes struct {
 	Attributes []StarGiftAttribute
@@ -3767,10 +3834,12 @@ type PeerSettings struct {
 	PhoneCountry           string `tl:"flag:16"`
 	NameChangeDate         int32  `tl:"flag:17"`
 	PhotoChangeDate        int32  `tl:"flag:18"`
+	BotInviterID           int64  `tl:"flag:19"`
+	BotOwnerID             int64  `tl:"flag:20"`
 }
 
 func (*PeerSettings) CRC() uint32 {
-	return 0xf47741f7
+	return 0x2441c84b
 }
 
 func (*PeerSettings) FlagIndex() int {
@@ -5424,6 +5493,16 @@ func (*TopPeerCategoryPeers) CRC() uint32 {
 	return 0xfb834291
 }
 
+type TranscriptionModel struct {
+	Document  Document
+	Languages []string
+	Version   int32
+}
+
+func (*TranscriptionModel) CRC() uint32 {
+	return 0xc16f15
+}
+
 // Updates state.
 type UpdatesState struct {
 	Pts         int32
@@ -5775,6 +5854,7 @@ type WalletTransaction struct {
 	Failed           bool `tl:"flag:2,encoded_in_bitflags"`
 	KeyChange        bool `tl:"flag:5,encoded_in_bitflags"`
 	CommentEncrypted bool `tl:"flag:6,encoded_in_bitflags"`
+	SuspectedSpam    bool `tl:"flag:8,encoded_in_bitflags"`
 	ID               string
 	Amount           int64
 	Fee              int64

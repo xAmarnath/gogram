@@ -3305,6 +3305,35 @@ func (c *Client) AicomposeSaveTone(tone InputAiComposeTone, unsave bool) (bool, 
 	return resp, nil
 }
 
+type AicomposeSetChatStyleParams struct {
+	Peer  InputPeer
+	Style *InputAiComposeStyle `tl:"flag:0"`
+}
+
+func (*AicomposeSetChatStyleParams) CRC() uint32 {
+	return 0x5d9939c0
+}
+
+func (*AicomposeSetChatStyleParams) FlagIndex() int {
+	return 0
+}
+
+func (c *Client) AicomposeSetChatStyle(peer InputPeer, style *InputAiComposeStyle) (bool, error) {
+	responseData, err := c.MakeRequest(context.Background(), &AicomposeSetChatStyleParams{
+		Peer:  peer,
+		Style: style,
+	})
+	if err != nil {
+		return false, fmt.Errorf("sending AicomposeSetChatStyle: %w", err)
+	}
+
+	resp, ok := responseData.(bool)
+	if !ok {
+		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
 type AicomposeUpdateToneParams struct {
 	Tone             InputAiComposeTone
 	DisplayAuthor    bool   `tl:"flag:0"`
@@ -11546,14 +11575,17 @@ func (c *Client) MessagesGetFeaturedStickers(hash int64) (MessagesFeaturedSticke
 type MessagesGetForumTopicsParams struct {
 	Peer        InputPeer
 	Q           string `tl:"flag:0"`
+	IconEmojiID int64  `tl:"flag:1"`
+	Closed      bool   `tl:"flag:2"`
 	OffsetDate  int32
 	OffsetID    int32
 	OffsetTopic int32
 	Limit       int32
+	ClosedSet   bool `tl:"flag:2,encoded_in_bitflags"` // Include Closed even when false; leave unset to omit a false value.
 }
 
 func (*MessagesGetForumTopicsParams) CRC() uint32 {
-	return 0x3ba47bff
+	return 0xc68c219a
 }
 
 func (*MessagesGetForumTopicsParams) FlagIndex() int {
@@ -12942,6 +12974,27 @@ func (c *Client) MessagesGetTranscriptionLangs(peer InputPeer) ([]string, error)
 	return resp, nil
 }
 
+type MessagesGetTranscriptionModelsParams struct {
+	Version int32
+}
+
+func (*MessagesGetTranscriptionModelsParams) CRC() uint32 {
+	return 0x81f6321
+}
+
+func (c *Client) MessagesGetTranscriptionModels(version int32) ([]*TranscriptionModel, error) {
+	responseData, err := c.MakeRequest(context.Background(), &MessagesGetTranscriptionModelsParams{Version: version}, reflect.TypeOf([]*TranscriptionModel(nil)))
+	if err != nil {
+		return nil, fmt.Errorf("sending MessagesGetTranscriptionModels: %w", err)
+	}
+
+	resp, ok := responseData.([]*TranscriptionModel)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
 type MessagesGetUnreadMentionsParams struct {
 	Peer      InputPeer
 	TopMsgID  int32 `tl:"flag:0"`
@@ -13280,6 +13333,31 @@ func (c *Client) MessagesInstallStickerSet(stickerset InputStickerSet, archived 
 	resp, ok := responseData.(MessagesStickerSetInstallResult)
 	if !ok {
 		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type MessagesInviteUsersToBotParams struct {
+	Bot   InputUser
+	Users []InputUser
+}
+
+func (*MessagesInviteUsersToBotParams) CRC() uint32 {
+	return 0x1db7effb
+}
+
+func (c *Client) MessagesInviteUsersToBot(bot InputUser, users []InputUser) (bool, error) {
+	responseData, err := c.MakeRequest(context.Background(), &MessagesInviteUsersToBotParams{
+		Bot:   bot,
+		Users: users,
+	})
+	if err != nil {
+		return false, fmt.Errorf("sending MessagesInviteUsersToBot: %w", err)
+	}
+
+	resp, ok := responseData.(bool)
+	if !ok {
+		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
 	}
 	return resp, nil
 }
@@ -16458,6 +16536,27 @@ func (c *Client) MessagesViewSponsoredMessage(randomID []byte) (bool, error) {
 	return resp, nil
 }
 
+type PaymentsAcceptStarGiftOnchainOfferParams struct {
+	OfferMsgID int32
+}
+
+func (*PaymentsAcceptStarGiftOnchainOfferParams) CRC() uint32 {
+	return 0xfbba9ede
+}
+
+func (c *Client) PaymentsAcceptStarGiftOnchainOffer(offerMsgID int32) (*PaymentsStarGiftOnchainOfferTx, error) {
+	responseData, err := c.MakeRequest(context.Background(), &PaymentsAcceptStarGiftOnchainOfferParams{OfferMsgID: offerMsgID})
+	if err != nil {
+		return nil, fmt.Errorf("sending PaymentsAcceptStarGiftOnchainOffer: %w", err)
+	}
+
+	resp, ok := responseData.(*PaymentsStarGiftOnchainOfferTx)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
 type PaymentsApplyGiftCodeParams struct {
 	Slug string
 }
@@ -16564,6 +16663,35 @@ func (c *Client) PaymentsBotCancelStarsSubscription(restore bool, userID InputUs
 	return resp, nil
 }
 
+type PaymentsBuyStarGiftOnchainParams struct {
+	ShowName       bool `tl:"flag:2,encoded_in_bitflags"`
+	Slug           string
+	ExpectedAmount int64
+	Peer           InputPeer         `tl:"flag:0"`
+	Message        *TextWithEntities `tl:"flag:1"`
+}
+
+func (*PaymentsBuyStarGiftOnchainParams) CRC() uint32 {
+	return 0x5c76a369
+}
+
+func (*PaymentsBuyStarGiftOnchainParams) FlagIndex() int {
+	return 0
+}
+
+func (c *Client) PaymentsBuyStarGiftOnchain(params *PaymentsBuyStarGiftOnchainParams) (PaymentsStarGiftOnchainSalePayload, error) {
+	responseData, err := c.MakeRequest(context.Background(), params)
+	if err != nil {
+		return nil, fmt.Errorf("sending PaymentsBuyStarGiftOnchain: %w", err)
+	}
+
+	resp, ok := responseData.(PaymentsStarGiftOnchainSalePayload)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
 type PaymentsCanPurchaseStoreParams struct {
 	Purpose InputStorePaymentPurpose
 }
@@ -16582,6 +16710,48 @@ func (c *Client) PaymentsCanPurchaseStore(purpose InputStorePaymentPurpose) (boo
 	resp, ok := responseData.(bool)
 	if !ok {
 		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type PaymentsCancelStarGiftOnchainOfferParams struct {
+	OfferMsgID int32
+}
+
+func (*PaymentsCancelStarGiftOnchainOfferParams) CRC() uint32 {
+	return 0x1c12babc
+}
+
+func (c *Client) PaymentsCancelStarGiftOnchainOffer(offerMsgID int32) (*PaymentsStarGiftOnchainOfferTx, error) {
+	responseData, err := c.MakeRequest(context.Background(), &PaymentsCancelStarGiftOnchainOfferParams{OfferMsgID: offerMsgID})
+	if err != nil {
+		return nil, fmt.Errorf("sending PaymentsCancelStarGiftOnchainOffer: %w", err)
+	}
+
+	resp, ok := responseData.(*PaymentsStarGiftOnchainOfferTx)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type PaymentsCancelStarGiftOnchainSaleParams struct {
+	Slug string
+}
+
+func (*PaymentsCancelStarGiftOnchainSaleParams) CRC() uint32 {
+	return 0xa24f493a
+}
+
+func (c *Client) PaymentsCancelStarGiftOnchainSale(slug string) (PaymentsStarGiftOnchainSalePayload, error) {
+	responseData, err := c.MakeRequest(context.Background(), &PaymentsCancelStarGiftOnchainSaleParams{Slug: slug})
+	if err != nil {
+		return nil, fmt.Errorf("sending PaymentsCancelStarGiftOnchainSale: %w", err)
+	}
+
+	resp, ok := responseData.(PaymentsStarGiftOnchainSalePayload)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
 	}
 	return resp, nil
 }
@@ -16820,6 +16990,27 @@ func (c *Client) PaymentsCreateStarGiftCollection(peer InputPeer, title string, 
 	}
 
 	resp, ok := responseData.(*StarGiftCollection)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type PaymentsDeclineStarGiftOnchainOfferParams struct {
+	OfferMsgID int32
+}
+
+func (*PaymentsDeclineStarGiftOnchainOfferParams) CRC() uint32 {
+	return 0x5a1186a6
+}
+
+func (c *Client) PaymentsDeclineStarGiftOnchainOffer(offerMsgID int32) (Updates, error) {
+	responseData, err := c.MakeRequest(context.Background(), &PaymentsDeclineStarGiftOnchainOfferParams{OfferMsgID: offerMsgID})
+	if err != nil {
+		return nil, fmt.Errorf("sending PaymentsDeclineStarGiftOnchainOffer: %w", err)
+	}
+
+	resp, ok := responseData.(Updates)
 	if !ok {
 		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
 	}
@@ -17399,6 +17590,8 @@ type PaymentsGetResaleStarGiftsParams struct {
 	SortByNum      bool  `tl:"flag:2,encoded_in_bitflags"`
 	ForCraft       bool  `tl:"flag:4,encoded_in_bitflags"`
 	StarsOnly      bool  `tl:"flag:5,encoded_in_bitflags"`
+	TonOnly        bool  `tl:"flag:6,encoded_in_bitflags"`
+	FragmentOnly   bool  `tl:"flag:7,encoded_in_bitflags"`
 	AttributesHash int64 `tl:"flag:0"`
 	GiftID         int64
 	Attributes     []StarGiftAttributeID `tl:"flag:3"`
@@ -18257,6 +18450,35 @@ func (c *Client) PaymentsSendStarGiftOffer(params *PaymentsSendStarGiftOfferPara
 	return resp, nil
 }
 
+type PaymentsSendStarGiftOnchainOfferParams struct {
+	Slug     string
+	Amount   int64
+	Duration int32
+	RandomID int64
+}
+
+func (*PaymentsSendStarGiftOnchainOfferParams) CRC() uint32 {
+	return 0xb57d903e
+}
+
+func (c *Client) PaymentsSendStarGiftOnchainOffer(slug string, amount int64, duration int32, randomID int64) (*PaymentsStarGiftOnchainOfferTx, error) {
+	responseData, err := c.MakeRequest(context.Background(), &PaymentsSendStarGiftOnchainOfferParams{
+		Amount:   amount,
+		Duration: duration,
+		RandomID: randomID,
+		Slug:     slug,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending PaymentsSendStarGiftOnchainOffer: %w", err)
+	}
+
+	resp, ok := responseData.(*PaymentsStarGiftOnchainOfferTx)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
 type PaymentsSendStarsFormParams struct {
 	FormID  int64
 	Invoice InputInvoice
@@ -18396,6 +18618,31 @@ func (c *Client) PaymentsUpdateStarGiftCollection(params *PaymentsUpdateStarGift
 	return resp, nil
 }
 
+type PaymentsUpdateStarGiftOnchainPriceParams struct {
+	Slug   string
+	Amount int64
+}
+
+func (*PaymentsUpdateStarGiftOnchainPriceParams) CRC() uint32 {
+	return 0xc240e3cf
+}
+
+func (c *Client) PaymentsUpdateStarGiftOnchainPrice(slug string, amount int64) (PaymentsStarGiftOnchainSalePayload, error) {
+	responseData, err := c.MakeRequest(context.Background(), &PaymentsUpdateStarGiftOnchainPriceParams{
+		Amount: amount,
+		Slug:   slug,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending PaymentsUpdateStarGiftOnchainPrice: %w", err)
+	}
+
+	resp, ok := responseData.(PaymentsStarGiftOnchainSalePayload)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
 type PaymentsUpdateStarGiftPriceParams struct {
 	Stargift     InputSavedStarGift
 	ResellAmount StarsAmount
@@ -18506,6 +18753,39 @@ func (c *Client) PaymentsWithdrawStarGift(keepOnProfile bool, stargift InputSave
 	})
 	if err != nil {
 		return false, fmt.Errorf("sending PaymentsWithdrawStarGift: %w", err)
+	}
+
+	resp, ok := responseData.(bool)
+	if !ok {
+		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type PaymentsWithdrawStarsRevenueToWalletParams struct {
+	Ton         bool `tl:"flag:0,encoded_in_bitflags"`
+	Peer        InputPeer
+	Amount      int64 `tl:"flag:1"`
+	TmpPassword []byte
+}
+
+func (*PaymentsWithdrawStarsRevenueToWalletParams) CRC() uint32 {
+	return 0x5717e709
+}
+
+func (*PaymentsWithdrawStarsRevenueToWalletParams) FlagIndex() int {
+	return 0
+}
+
+func (c *Client) PaymentsWithdrawStarsRevenueToWallet(ton bool, peer InputPeer, amount int64, tmpPassword []byte) (bool, error) {
+	responseData, err := c.MakeRequest(context.Background(), &PaymentsWithdrawStarsRevenueToWalletParams{
+		Amount:      amount,
+		Peer:        peer,
+		TmpPassword: tmpPassword,
+		Ton:         ton,
+	})
+	if err != nil {
+		return false, fmt.Errorf("sending PaymentsWithdrawStarsRevenueToWallet: %w", err)
 	}
 
 	resp, ok := responseData.(bool)

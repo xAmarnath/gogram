@@ -1392,9 +1392,9 @@ func generateWaveformData(samples []int16, bars int) []byte {
 			break
 		}
 
-		maxAmplitude := int16(0)
+		maxAmplitude := 0
 		for j := start; j < end; j++ {
-			abs := samples[j]
+			abs := int(samples[j])
 			if abs < 0 {
 				abs = -abs
 			}
@@ -1411,28 +1411,14 @@ func generateWaveformData(samples []int16, bars int) []byte {
 }
 
 func packWaveform(waveform []byte) []byte {
-	bitPos := 0
-	bytePos := 0
-	result := make([]byte, (len(waveform)*5+7)/8)
-
-	for _, val := range waveform {
-		val &= 0x1F
-
-		for bitsLeft := 5; bitsLeft > 0; {
-			bitsInByte := min(8-(bitPos%8), bitsLeft)
-
-			result[bytePos] |= byte((val >> (bitsLeft - bitsInByte)) << (8 - (bitPos % 8) - bitsInByte))
-
-			bitPos += bitsInByte
-			bitsLeft -= bitsInByte
-
-			if bitPos%8 == 0 {
-				bytePos++
-			}
-		}
+	result := make([]byte, (len(waveform)*5+7)/8+1)
+	for i, val := range waveform {
+		bit := i * 5
+		v := uint16(min(val, 31)) << (bit % 8)
+		result[bit/8] |= byte(v)
+		result[bit/8+1] |= byte(v >> 8)
 	}
-
-	return result
+	return result[:len(result)-1]
 }
 
 func (c *Client) gatherVideoThumb(path string, duration int64) (InputFile, error) {

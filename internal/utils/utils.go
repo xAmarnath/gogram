@@ -34,14 +34,26 @@ var (
 
 var DCList = DCOptions{
 	DCs: map[int][]DC{
-		1: {{Addr: "149.154.175.58:443", IPv6: false}},
-		2: {{Addr: "149.154.167.50:443", IPv6: false}},
-		3: {{Addr: "149.154.175.100:443", IPv6: false}},
+		1: {
+			{Addr: "149.154.175.58:443", IPv6: false},
+			{Addr: "[2001:0b28:f23d:f001::a]:443", IPv6: true},
+		},
+		2: {
+			{Addr: "149.154.167.50:443", IPv6: false},
+			{Addr: "[2001:067c:04e8:f002::a]:443", IPv6: true},
+		},
+		3: {
+			{Addr: "149.154.175.100:443", IPv6: false},
+			{Addr: "[2001:0b28:f23d:f003::a]:443", IPv6: true},
+		},
 		4: {
 			{Addr: "149.154.167.91:443", IPv6: false},
-			{Addr: "[2001:067c:04e8:f002::a]:443", IPv6: true}, // dc2 ipv6, since ipv6 of dc4 is unreachable
+			{Addr: "[2001:067c:04e8:f004::a]:443", IPv6: true},
 		},
-		5: {{Addr: "91.108.56.151:443", IPv6: false}},
+		5: {
+			{Addr: "91.108.56.151:443", IPv6: false},
+			{Addr: "[2001:0b28:f23f:f005::a]:443", IPv6: true},
+		},
 	},
 	TestDCs: map[int]string{
 		1: "149.154.175.10:443",
