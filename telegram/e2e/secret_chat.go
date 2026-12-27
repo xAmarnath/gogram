@@ -17,6 +17,9 @@ import (
 	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
+var ErrDuplicateMessage = errors.New("duplicate secret message")
+var ErrMessageGap = errors.New("out-of-order secret message")
+
 const (
 	CurrentLayer = 73
 	MinLayer     = 46
@@ -43,8 +46,18 @@ type SecretChat struct {
 	KeyCreatedAt time.Time
 	PendingRekey bool
 
-	mu        sync.RWMutex
-	remoteAck int32
+	mu                  sync.RWMutex
+	initialFingerprint  int64
+	outgoingCount       int32
+	decoded             map[[32]byte]*DecryptedMessageLayer
+	remoteAck           int32
+	exchange            *keyExchange
+	previousKey         []byte
+	previousFingerprint int64
+	keyHash             []byte
+	pending             []*OutgoingMessage
+	outgoing            map[int32]*OutgoingMessage
+	outgoingBytes       int
 }
 
 type SecretChatManager struct {
@@ -56,107 +69,6 @@ func NewSecretChatManager() *SecretChatManager {
 	return &SecretChatManager{
 		chats: make(map[int32]*SecretChat),
 	}
-}
-
-func (m *SecretChatManager) CreateSecretChat(chatID int32, userID int64, prime []byte, g int32, extraEntropy []byte) (*SecretChat, []byte, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	dh, err := NewDH(prime, g)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to create DH: %w", err)
-	}
-
-	if err := dh.GenerateKey(extraEntropy); err != nil {
-		return nil, nil, fmt.Errorf("failed to generate key: %w", err)
-	}
-
-	chat := &SecretChat{
-		ID:           chatID,
-		UserID:       userID,
-		Layer:        MinLayer,
-		TTL:          0,
-		IsOriginator: true,
-		State:        "requested",
-		DH:           dh,
-		CreatedAt:    time.Now(),
-		KeyCreatedAt: time.Now(),
-	}
-
-	m.chats[chatID] = chat
-
-	return chat, dh.GA.Bytes(), nil
-}
-
-func (m *SecretChatManager) AcceptSecretChat(chatID int32, accessHash int64, userID int64, adminID int64, ourSelfID int64, gA []byte, prime []byte, g int32, extraEntropy []byte) (*SecretChat, []byte, int64, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	dh, err := NewDH(prime, g)
-	if err != nil {
-		return nil, nil, 0, fmt.Errorf("failed to create DH: %w", err)
-	}
-
-	if err := dh.GenerateKey(extraEntropy); err != nil {
-		return nil, nil, 0, fmt.Errorf("failed to generate key: %w", err)
-	}
-
-	if err := dh.ComputeSharedKey(gA); err != nil {
-		return nil, nil, 0, fmt.Errorf("failed to compute shared key: %w", err)
-	}
-
-	fingerprint := ComputeKeyFingerprint(dh.SharedKey)
-
-	chat := &SecretChat{
-		ID:              chatID,
-		AccessHash:      accessHash,
-		UserID:          userID,
-		AdminID:         adminID,
-		SharedKey:       dh.SharedKey,
-		KeyFingerprint:  fingerprint,
-		Layer:           MinLayer,
-		TTL:             0,
-		IsOriginator:    false,
-		State:           "ready",
-		DH:              dh,
-		CreatedAt:       time.Now(),
-		KeyCreatedAt:    time.Now(),
-		LastMessageTime: time.Now(),
-	}
-
-	m.chats[chatID] = chat
-
-	return chat, dh.GA.Bytes(), fingerprint, nil
-}
-
-func (m *SecretChatManager) CompleteKeyExchange(chatID int32, gB []byte, fingerprint int64, ourSelfID int64) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	chat, exists := m.chats[chatID]
-	if !exists {
-		return errors.New("secret chat not found")
-	}
-
-	chat.mu.Lock()
-	defer chat.mu.Unlock()
-
-	if err := chat.DH.ComputeSharedKey(gB); err != nil {
-		return fmt.Errorf("failed to compute shared key: %w", err)
-	}
-
-	expectedFingerprint := ComputeKeyFingerprint(chat.DH.SharedKey)
-	if expectedFingerprint != fingerprint {
-		return fmt.Errorf("key fingerprint mismatch: expected %d, got %d", expectedFingerprint, fingerprint)
-	}
-
-	chat.SharedKey = chat.DH.SharedKey
-	chat.KeyFingerprint = fingerprint
-	chat.AdminID = ourSelfID
-	chat.State = "ready"
-	chat.LastMessageTime = time.Now()
-
-	return nil
 }
 
 func (m *SecretChatManager) GetSecretChat(chatID int32) (*SecretChat, error) {
@@ -179,18 +91,13 @@ func (chat *SecretChat) EncryptMessage(plaintext []byte) (msgKey []byte, encrypt
 		return nil, nil, errors.New("secret chat not ready")
 	}
 
-	// The chat lock is already held; ShouldRekey would acquire it again.
-	if !chat.PendingRekey && (chat.MessageCount >= 100 ||
-		(chat.MessageCount > 0 && time.Since(chat.KeyCreatedAt) > 7*24*time.Hour)) {
-		chat.PendingRekey = true
-	}
-
 	msgKey, encrypted, err = aes.EncryptMessageMTProto(chat.SharedKey, plaintext, chat.IsOriginator)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	chat.MessageCount++
+	chat.outgoingCount++
 	chat.LastMessageTime = time.Now()
 
 	return msgKey, encrypted, nil
@@ -210,13 +117,6 @@ func (chat *SecretChat) DecryptMessage(msgKey []byte, encrypted []byte) (plainte
 	}
 
 	return plaintext, nil
-}
-
-func (chat *SecretChat) ShouldRekey() bool {
-	chat.mu.RLock()
-	defer chat.mu.RUnlock()
-	return !chat.PendingRekey && (chat.MessageCount >= 100 ||
-		(chat.MessageCount > 0 && time.Since(chat.KeyCreatedAt) > 7*24*time.Hour))
 }
 
 // NextOutSeqNo returns the next wire-format outgoing seq_no.
@@ -299,11 +199,17 @@ func (m *SecretChatManager) RemoveSecretChat(chatID int32) {
 	clear(chat.SharedKey)
 	chat.SharedKey = nil
 	chat.State = "discarded"
-	if chat.DH != nil {
-		clear(chat.DH.SharedKey)
-		chat.DH.SharedKey = nil
-		chat.DH.A = nil
+	chat.clearExchange()
+	clear(chat.previousKey)
+	chat.previousKey = nil
+	for _, out := range chat.outgoing {
+		clear(out.Data)
 	}
+	chat.pending = nil
+	chat.outgoing = nil
+	chat.outgoingBytes = 0
+	destroyDHSecret(chat.DH)
+	chat.decoded = nil
 	delete(m.chats, chatID)
 }
 
@@ -575,15 +481,19 @@ func (chat *SecretChat) AcceptIncomingLayer(layer *DecryptedMessageLayer) error 
 	if layer.OutSeqNo < 0 || layer.InSeqNo < 0 || layer.OutSeqNo%2 != outParity || layer.InSeqNo%2 != ackParity {
 		return errors.New("invalid secret message sequence parity")
 	}
+	if int64(layer.OutSeqNo) < 2*int64(chat.InSeqNoCounter)+int64(outParity) {
+		return ErrDuplicateMessage
+	}
 	ack := (layer.InSeqNo - ackParity) / 2
 	if ack < chat.remoteAck || ack > chat.OutSeqNoCounter {
 		return errors.New("invalid secret message acknowledgment")
 	}
 	if int64(layer.OutSeqNo) != 2*int64(chat.InSeqNoCounter)+int64(outParity) {
-		return errors.New("duplicate or out-of-order secret message")
+		return ErrMessageGap
 	}
 	chat.InSeqNoCounter++
 	chat.remoteAck = ack
+	chat.pruneOutgoing()
 	chat.MessageCount++
 	chat.LastMessageTime = time.Now()
 	if layer.Layer > chat.Layer {
@@ -593,11 +503,6 @@ func (chat *SecretChat) AcceptIncomingLayer(layer *DecryptedMessageLayer) error 
 }
 
 func (chat *SecretChat) GetLayer() int32 { chat.mu.RLock(); defer chat.mu.RUnlock(); return chat.Layer }
-func (chat *SecretChat) GetKeyFingerprint() int64 {
-	chat.mu.RLock()
-	defer chat.mu.RUnlock()
-	return chat.KeyFingerprint
-}
 func (chat *SecretChat) GetAccessHash() int64 {
 	chat.mu.RLock()
 	defer chat.mu.RUnlock()

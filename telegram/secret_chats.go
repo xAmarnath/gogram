@@ -4,14 +4,17 @@ package telegram
 
 import (
 	"bytes"
+	"context"
 	"crypto/md5"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
 	"os"
 	"sync"
 
+	"github.com/xAmarnath/gogram/v2/internal/encoding/tl"
 	"github.com/xAmarnath/gogram/v2/internal/utils"
 	"github.com/xAmarnath/gogram/v2/telegram/e2e"
 )
@@ -224,34 +227,7 @@ func (c *Client) SendSecretMessage(chatID int32, message string, ttl int32) (Mes
 
 	unlock := c.lockSecretSend(chat)
 	defer unlock()
-	inSeqNo := chat.CurrentInSeqNo()
-	outSeqNo := chat.NextOutSeqNo()
-
-	serialized, err := e2e.SerializeDecryptedMessage(msg, e2e.CurrentLayer, inSeqNo, outSeqNo)
-	if err != nil {
-		return nil, fmt.Errorf("failed to serialize message: %w", err)
-	}
-
-	msgKey, encrypted, err := chat.EncryptMessage(serialized)
-	if err != nil {
-		return nil, fmt.Errorf("failed to encrypt message: %w", err)
-	}
-
-	data := make([]byte, 8+16+len(encrypted))
-	binary.LittleEndian.PutUint64(data, uint64(chat.GetKeyFingerprint()))
-
-	copy(data[8:], msgKey)
-	copy(data[24:], encrypted)
-
-	resp, err := c.MessagesSendEncrypted(false, &InputEncryptedChat{
-		ChatID:     chatID,
-		AccessHash: chat.GetAccessHash(),
-	}, randomID, data)
-	if err != nil {
-		return nil, fmt.Errorf("failed to send encrypted message: %w", err)
-	}
-
-	return resp, nil
+	return c.sendSecretMessage(chat, msg, nil)
 }
 
 // SendSecretChatLayerNotification announces our supported layer to the peer.
@@ -296,32 +272,7 @@ func (c *Client) sendSecretService(chatID int32, action e2e.DecryptedMessageActi
 
 	unlock := c.lockSecretSend(chat)
 	defer unlock()
-	inSeqNo := chat.CurrentInSeqNo()
-	outSeqNo := chat.NextOutSeqNo()
-	serialized, err := e2e.SerializeDecryptedMessage(serviceMsg, e2e.CurrentLayer, inSeqNo, outSeqNo)
-	if err != nil {
-		return nil, fmt.Errorf("failed to serialize service message: %w", err)
-	}
-
-	msgKey, encrypted, err := chat.EncryptMessage(serialized)
-	if err != nil {
-		return nil, fmt.Errorf("failed to encrypt message: %w", err)
-	}
-
-	data := make([]byte, 8+16+len(encrypted))
-	binary.LittleEndian.PutUint64(data, uint64(chat.GetKeyFingerprint()))
-	copy(data[8:], msgKey)
-	copy(data[24:], encrypted)
-
-	resp, err := c.MessagesSendEncryptedService(&InputEncryptedChat{
-		ChatID:     chatID,
-		AccessHash: chat.GetAccessHash(),
-	}, randomID, data)
-	if err != nil {
-		return nil, fmt.Errorf("failed to send encrypted service: %w", err)
-	}
-
-	return resp, nil
+	return c.sendSecretMessage(chat, serviceMsg, nil)
 }
 
 // DiscardSecretChat discards/deletes a secret chat
@@ -363,9 +314,20 @@ func (c *Client) handleSecretChatUpdate(update Update) {
 // completed processing, so a handler observing EncryptedChatObj sees a chat
 // that is already in the "ready" state and safe to send on.
 func (c *Client) HandleSecretChatUpdate(update Update) (err error) {
+	dispatch := true
+	var decodedChat *e2e.SecretChat
+	var decodedData []byte
+	var decodedLayer *e2e.DecryptedMessageLayer
+	accepted := false
 	defer func() {
-		if err == nil {
-			c.dispatchAsync(func() { c.handleSecretChatUpdate(update) })
+		if (err == nil || accepted) && dispatch {
+			c.dispatchAsync(func() {
+				if decodedChat != nil {
+					decodedChat.RetainDecoded(decodedData, decodedLayer)
+					defer decodedChat.ReleaseDecoded(decodedData)
+				}
+				c.handleSecretChatUpdate(update)
+			})
 		}
 	}()
 	switch u := update.(type) {
@@ -422,13 +384,51 @@ func (c *Client) HandleSecretChatUpdate(update Update) (err error) {
 		if err != nil {
 			return err
 		}
+		unlock := c.lockSecretSend(chat)
+		defer unlock()
 		layer, _, err := c.decryptSecretMessage(chatID, data)
 		if err != nil {
 			return err
 		}
-		if err := chat.AcceptIncomingLayer(layer); err != nil {
-			return err
+		isResend := false
+		if service, ok := layer.Message.(*e2e.DecryptedMessageService); ok {
+			if resend, ok := service.Action.(*e2e.DecryptedMessageActionResend); ok {
+				isResend = true
+				requests, err := chat.RequestsToResend(resend.StartSeqNo, resend.EndSeqNo)
+				if err != nil {
+					return c.rejectSecretChat(chatID, err)
+				}
+				for _, request := range requests {
+					if _, err := c.MakeRequest(context.Background(), request); err != nil {
+						return err
+					}
+				}
+			}
 		}
+		if err := chat.AcceptIncomingLayer(layer); err != nil {
+			if errors.Is(err, e2e.ErrDuplicateMessage) || isResend && errors.Is(err, e2e.ErrMessageGap) {
+				dispatch = false
+				return nil
+			}
+			return c.rejectSecretChat(chatID, err)
+		}
+		decodedChat, decodedData, decodedLayer = chat, data, layer
+		if err := chat.ConfirmIncomingKey(int64(binary.LittleEndian.Uint64(data))); err != nil {
+			return c.rejectSecretChat(chatID, err)
+		}
+		if service, ok := layer.Message.(*e2e.DecryptedMessageService); ok {
+			response, err := chat.HandleKeyAction(service.Action)
+			if err != nil {
+				return c.rejectSecretChat(chatID, err)
+			}
+			if response != nil {
+				if _, err := c.queueSecretServiceLocked(chat, response); err != nil {
+					return err
+				}
+			}
+		}
+		accepted = true
+		return c.maybeRekeySecretChatLocked(chat)
 
 	}
 
@@ -450,15 +450,18 @@ func (c *Client) decryptSecretMessage(chatID int32, encryptedData []byte) (*e2e.
 		return nil, false, fmt.Errorf("failed to get secret chat: %w", err)
 	}
 
-	fingerprint := int64(binary.LittleEndian.Uint64(encryptedData[:8]))
-	if fingerprint != chat.GetKeyFingerprint() {
-		return nil, false, fmt.Errorf("key fingerprint mismatch")
+	if layer := chat.Decoded(encryptedData); layer != nil {
+		encoded, err := tl.Marshal(layer)
+		if err != nil {
+			return nil, false, err
+		}
+		cloned, err := e2e.DeserializeDecryptedMessage(encoded)
+		return cloned, false, err
 	}
-
+	fingerprint := int64(binary.LittleEndian.Uint64(encryptedData[:8]))
 	msgKey := encryptedData[8:24]
 	encrypted := encryptedData[24:]
-
-	plaintext, err := chat.DecryptMessage(msgKey, encrypted)
+	plaintext, err := chat.DecryptWithFingerprint(fingerprint, msgKey, encrypted)
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to decrypt message: %w", err)
 	}
@@ -551,22 +554,7 @@ func (c *Client) SendSecretFile(chatID int32, source any, opts *SecretFileOption
 		}
 		unlock := c.lockSecretSend(chat)
 		defer unlock()
-		serialized, err := e2e.SerializeDecryptedMessage(msg, e2e.CurrentLayer, chat.CurrentInSeqNo(), chat.NextOutSeqNo())
-		if err != nil {
-			return fmt.Errorf("failed to serialize message: %w", err)
-		}
-		msgKey, encryptedMsg, err := chat.EncryptMessage(serialized)
-		if err != nil {
-			return fmt.Errorf("failed to encrypt message: %w", err)
-		}
-		data := make([]byte, 8+16+len(encryptedMsg))
-		binary.LittleEndian.PutUint64(data, uint64(chat.GetKeyFingerprint()))
-		copy(data[8:], msgKey)
-		copy(data[24:], encryptedMsg)
-		_, err = c.MessagesSendEncrypted(false, &InputEncryptedChat{
-			ChatID:     chat.ID,
-			AccessHash: chat.GetAccessHash(),
-		}, randomID, data)
+		_, err = c.sendSecretMessage(chat, msg, nil)
 		return err
 	}
 
@@ -700,35 +688,7 @@ func (c *Client) SendSecretFile(chatID int32, source any, opts *SecretFileOption
 
 	unlock := c.lockSecretSend(chat)
 	defer unlock()
-	inSeqNo := chat.CurrentInSeqNo()
-	outSeqNo := chat.NextOutSeqNo()
-
-	serialized, err := e2e.SerializeDecryptedMessage(msg, e2e.CurrentLayer, inSeqNo, outSeqNo)
-	if err != nil {
-		return fmt.Errorf("failed to serialize message: %w", err)
-	}
-
-	msgKey, encryptedMsg, err := chat.EncryptMessage(serialized)
-	if err != nil {
-		return fmt.Errorf("failed to encrypt message: %w", err)
-	}
-
-	data := make([]byte, 8+16+len(encryptedMsg))
-	binary.LittleEndian.PutUint64(data, uint64(chat.GetKeyFingerprint()))
-	copy(data[8:], msgKey)
-	copy(data[24:], encryptedMsg)
-
-	_, err = c.MessagesSendEncryptedFile(&MessagesSendEncryptedFileParams{
-		Silent: false,
-		Peer: &InputEncryptedChat{
-			ChatID:     chat.ID,
-			AccessHash: chat.GetAccessHash(),
-		},
-		RandomID: randomID,
-		Data:     data,
-		File:     inputFile,
-	})
-
+	_, err = c.sendSecretMessage(chat, msg, inputFile)
 	return err
 }
 
@@ -832,4 +792,107 @@ func (c *Client) DecryptSecretFile(inputFile InputEncryptedFile, key, iv []byte,
 	default:
 		return nil, fmt.Errorf("unsupported input encrypted file type: %T", inputFile)
 	}
+}
+
+func flushSecretOutbox(chat *e2e.SecretChat, invoke func(tl.Object) (any, error)) (MessagesSentEncryptedMessage, error) {
+	var result MessagesSentEncryptedMessage
+	for out := chat.PendingOutgoing(); out != nil; out = chat.PendingOutgoing() {
+		response, err := invoke(out.Request)
+		if err != nil {
+			return nil, fmt.Errorf("secret message retained for retry: %w", err)
+		}
+		var ok bool
+		result, ok = response.(MessagesSentEncryptedMessage)
+		if !ok || isNilSource(result) {
+			return nil, fmt.Errorf("unexpected encrypted message result %T; request retained for retry", response)
+		}
+		if err := chat.CompleteOutgoing(out); err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
+}
+
+func (c *Client) flushSecretOutbox(chat *e2e.SecretChat) (MessagesSentEncryptedMessage, error) {
+	return flushSecretOutbox(chat, func(request tl.Object) (any, error) {
+		return c.MakeRequest(context.Background(), request)
+	})
+}
+
+func (c *Client) RetrySecretMessage(chatID int32) (MessagesSentEncryptedMessage, error) {
+	chat, err := c.SecretChatManager().GetSecretChat(chatID)
+	if err != nil {
+		return nil, err
+	}
+	unlock := c.lockSecretSend(chat)
+	defer unlock()
+	if err := chat.CheckReady(); err != nil {
+		return nil, err
+	}
+	return c.flushSecretOutbox(chat)
+}
+
+func prepareSecretMessage(chat *e2e.SecretChat, message e2e.DecryptedMessage, file InputEncryptedFile) error {
+	peer := &InputEncryptedChat{ChatID: chat.ID, AccessHash: chat.GetAccessHash()}
+	_, err := chat.PrepareOutgoing(message, func(data []byte) tl.Object {
+		switch message := message.(type) {
+		case *e2e.DecryptedMessageService:
+			return &MessagesSendEncryptedServiceParams{Peer: peer, RandomID: message.RandomID, Data: data}
+		case *e2e.DecryptedMessageObj:
+			if file != nil {
+				return &MessagesSendEncryptedFileParams{Peer: peer, RandomID: message.RandomID, Data: data, File: file}
+			}
+			return &MessagesSendEncryptedParams{Peer: peer, RandomID: message.RandomID, Data: data}
+		}
+		return nil
+	})
+	return err
+}
+
+func (c *Client) queueSecretServiceLocked(chat *e2e.SecretChat, action e2e.DecryptedMessageAction) (MessagesSentEncryptedMessage, error) {
+	id, err := e2e.GenerateRandomID()
+	if err != nil {
+		return nil, c.rejectSecretChat(chat.ID, err)
+	}
+	if err := prepareSecretMessage(chat, &e2e.DecryptedMessageService{RandomID: id, Action: action}, nil); err != nil {
+		return nil, c.rejectSecretChat(chat.ID, err)
+	}
+	return c.flushSecretOutbox(chat)
+}
+
+func (c *Client) maybeRekeySecretChatLocked(chat *e2e.SecretChat) error {
+	if !chat.ShouldRekey() {
+		return nil
+	}
+	action, err := chat.BeginRekey()
+	if err != nil || action == nil {
+		return err
+	}
+	_, err = c.queueSecretServiceLocked(chat, action)
+	return err
+}
+
+func (c *Client) sendSecretMessage(chat *e2e.SecretChat, message e2e.DecryptedMessage, file InputEncryptedFile) (MessagesSentEncryptedMessage, error) {
+	if err := chat.CheckReady(); err != nil {
+		return nil, err
+	}
+	if _, err := c.flushSecretOutbox(chat); err != nil {
+		return nil, err
+	}
+	if err := c.maybeRekeySecretChatLocked(chat); err != nil {
+		return nil, err
+	}
+	if err := prepareSecretMessage(chat, message, file); err != nil {
+		return nil, err
+	}
+	return c.flushSecretOutbox(chat)
+}
+
+func (c *Client) rejectSecretChat(chatID int32, cause error) error {
+	c.SecretChatManager().RemoveSecretChat(chatID)
+	_, err := c.MessagesDiscardEncryption(true, chatID)
+	if err != nil {
+		return fmt.Errorf("%w (discarding remote chat failed: %v)", cause, err)
+	}
+	return cause
 }
