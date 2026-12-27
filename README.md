@@ -40,7 +40,7 @@ identity (bot API alternative) using Go.</p>
 
 The v2 module path is `github.com/xAmarnath/gogram/v2`.
 
-<p>please note that gogram requires Go <b>1.25</b> or later</p>
+<p>please note that gogram requires Go <b>1.26.12</b> or later</p>
 
 Install with:
 
@@ -182,6 +182,12 @@ client.On("callback:<pattern>", func(cb *telegram.CallbackQuery) error { // clie
 ```
 
 For more examples, check the **[examples](examples)** directory.
+
+## Secret chat delivery
+
+Secret chats rotate encryption keys automatically. After a send reports an uncertain delivery failure, call `RetrySecretMessage(chatID)` to resend the retained request with its original random ID, ciphertext, and sequence number. Calling a send method again queues a new message after retrying older pending requests.
+
+Retry state stays in memory and does not survive a restart. Each chat retains up to 1,024 unacknowledged requests or 16 MiB of ciphertext. New sends return an error when either limit is reached. Invalid authenticated sequences and local failures preparing a key-exchange message discard the chat. Ordinary incoming sequence gaps also discard the chat, while resend service requests are handled independently of their ordering.
 
 ## features
 

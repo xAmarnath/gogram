@@ -692,9 +692,9 @@ type BannedOptions struct {
 //   - bool: True if the operation was successful, False otherwise.
 //   - error: An error if the operation fails.
 func (c *Client) EditBanned(PeerID, UserID any, opts ...*BannedOptions) (bool, error) {
-	o := getVariadic(opts, &BannedOptions{Ban: true, Rights: &ChatBannedRights{}})
-	if o.Rights == nil {
-		o.Rights = &ChatBannedRights{}
+	o := getVariadic(opts, &BannedOptions{Ban: true})
+	if o.Ban && o.Unban || o.Mute && o.Unmute {
+		return false, errors.New("conflicting moderation options")
 	}
 
 	peer, err := c.ResolvePeer(PeerID)
@@ -718,25 +718,36 @@ func (c *Client) EditBanned(PeerID, UserID any, opts ...*BannedOptions) (bool, e
 }
 
 func handleChannelBan(c *Client, p *InputPeerChannel, u InputPeer, o *BannedOptions) (bool, error) {
-	o.Rights.ViewMessages = o.Ban
-	o.Rights.SendMessages = o.Mute
-	if o.TillDate != 0 {
-		o.Rights.UntilDate = o.TillDate
+	rights := &ChatBannedRights{}
+	if o.Rights != nil {
+		*rights = *o.Rights
 	}
-
-	_, err := c.ChannelsEditBanned(&InputChannelObj{ChannelID: p.ChannelID, AccessHash: p.AccessHash}, u, o.Rights)
+	if o.Ban || o.Unban {
+		rights.ViewMessages = o.Ban
+	}
+	if o.Mute || o.Unmute {
+		rights.SendMessages = o.Mute
+	}
+	if o.TillDate != 0 {
+		rights.UntilDate = o.TillDate
+	}
+	_, err := c.ChannelsEditBanned(&InputChannelObj{ChannelID: p.ChannelID, AccessHash: p.AccessHash}, u, rights)
 	return err == nil, err
 }
 
 func handleChatBan(c *Client, p *InputPeerChat, u InputPeer, o *BannedOptions) (bool, error) {
-	if u, ok := u.(*InputPeerUser); ok {
-		if o.Ban || o.Unban || o.Mute || o.Unmute {
+	if o.Mute || o.Unmute || o.Rights != nil {
+		return false, errors.New("basic groups do not support per-user restrictions")
+	}
+	if u, ok := u.(*InputPeerUser); ok && u != nil {
+		if o.Ban {
 			_, err := c.MessagesDeleteChatUser(o.Revoke, p.ChatID, &InputUserObj{UserID: u.UserID, AccessHash: u.AccessHash})
 			return err == nil, err
-		} else {
+		} else if o.Unban {
 			_, err := c.MessagesAddChatUser(p.ChatID, &InputUserObj{UserID: u.UserID, AccessHash: u.AccessHash}, 0)
 			return err == nil, err
 		}
+		return false, errors.New("specify Ban or Unban for a basic group")
 	}
 
 	return false, errors.New("user is not a valid InputPeerUser")
@@ -774,83 +785,6 @@ func (c *Client) KickParticipant(PeerID, UserID any) (bool, error) {
 		return false, fmt.Errorf("peer is not a chat or channel, but %T", peer)
 	}
 	return true, nil
-}
-
-type BannedBuilder struct {
-	client            *Client
-	chatID, userID    any
-	ban, mute, revoke bool
-	rights            *ChatBannedRights
-	tillDate          int32
-}
-
-func (c *Client) EditBannedBuilder(chatID, userID any) *BannedBuilder {
-	return &BannedBuilder{client: c, chatID: chatID, userID: userID}
-}
-
-func (b *BannedBuilder) WithRights(rights *ChatBannedRights) *BannedBuilder {
-	b.rights = rights
-	return b
-}
-
-func (b *BannedBuilder) Ban(until ...int) (bool, error) {
-	b.ban = true
-	return b.client.EditBanned(b.chatID, b.userID, &BannedOptions{
-		Ban:    true,
-		Rights: b.rights,
-		Revoke: b.revoke,
-		TillDate: func() int32 {
-			if len(until) > 0 {
-				return int32(until[0])
-			}
-			return b.tillDate
-		}(),
-	})
-}
-
-func (b *BannedBuilder) Unban() (bool, error) {
-	b.ban = false
-	return b.client.EditBanned(b.chatID, b.userID, &BannedOptions{
-		Unban:  true,
-		Rights: b.rights,
-		Revoke: b.revoke,
-	})
-}
-func (b *BannedBuilder) Mute() (bool, error) {
-	b.mute = true
-	return b.client.EditBanned(b.chatID, b.userID, &BannedOptions{
-		Mute:     true,
-		Rights:   b.rights,
-		Revoke:   b.revoke,
-		TillDate: b.tillDate,
-	})
-}
-
-func (b *BannedBuilder) Unmute() (bool, error) {
-	b.mute = false
-	return b.client.EditBanned(b.chatID, b.userID, &BannedOptions{
-		Ban:    b.ban,
-		Mute:   b.mute,
-		Revoke: b.revoke,
-	})
-}
-
-func (b *BannedBuilder) Revoke() *BannedBuilder {
-	b.revoke = true
-	return b
-}
-
-func (b *BannedBuilder) TillDate(tillDate int32) *BannedBuilder {
-	b.tillDate = tillDate
-	return b
-}
-
-func (b *BannedBuilder) Invoke() (bool, error) {
-	return b.client.EditBanned(b.chatID, b.userID, &BannedOptions{
-		Revoke:   b.revoke,
-		Rights:   b.rights,
-		TillDate: b.tillDate,
-	})
 }
 
 type TitleOptions struct {

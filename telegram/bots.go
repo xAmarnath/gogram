@@ -292,14 +292,34 @@ func (c *Client) SendNewGift(toPeer any, giftId int64, message ...string) (Payme
 		return nil, err
 	}
 
-	return c.PaymentsSendStarsForm(form.(*PaymentsPaymentFormObj).FormID, inv)
+	switch form := form.(type) {
+	case *PaymentsPaymentFormStarGift:
+		if form != nil {
+			return c.PaymentsSendStarsForm(form.FormID, inv)
+		}
+	case *PaymentsPaymentFormStars:
+		if form != nil {
+			return c.PaymentsSendStarsForm(form.FormID, inv)
+		}
+	case *PaymentsPaymentFormObj:
+		if form != nil {
+			return c.PaymentsSendStarsForm(form.FormID, inv)
+		}
+	}
+	return nil, fmt.Errorf("unexpected payment form %T", form)
 }
 
 // Transfer a saved gift to another user (must be a unique gift)
 func (c *Client) SendGift(toPeer any, giftId int64, message ...string) (PaymentsPaymentResult, error) {
-	mygifts, _ := c.PaymentsGetSavedStarGifts(&PaymentsGetSavedStarGiftsParams{
+	mygifts, err := c.PaymentsGetSavedStarGifts(&PaymentsGetSavedStarGiftsParams{
 		Peer: &InputPeerSelf{},
 	})
+	if err != nil {
+		return nil, err
+	}
+	if mygifts == nil {
+		return nil, errors.New("saved gifts response is nil")
+	}
 
 	userPeer, err := c.ResolvePeer(toPeer)
 	if err != nil {
@@ -309,14 +329,12 @@ func (c *Client) SendGift(toPeer any, giftId int64, message ...string) (Payments
 	var toSend int32
 
 	for _, vx := range mygifts.Gifts {
+		if vx == nil {
+			continue
+		}
 		switch v := vx.Gift.(type) {
-		case *StarGiftObj:
-			if v.ID == giftId {
-				toSend = vx.MsgID
-				break
-			}
 		case *StarGiftUnique:
-			if v.ID == giftId {
+			if v != nil && v.ID == giftId {
 				toSend = vx.MsgID
 				break
 			}
@@ -339,7 +357,21 @@ func (c *Client) SendGift(toPeer any, giftId int64, message ...string) (Payments
 		return nil, err
 	}
 
-	return c.PaymentsSendStarsForm(form.(*PaymentsPaymentFormStarGift).FormID, inv)
+	switch form := form.(type) {
+	case *PaymentsPaymentFormStarGift:
+		if form != nil {
+			return c.PaymentsSendStarsForm(form.FormID, inv)
+		}
+	case *PaymentsPaymentFormStars:
+		if form != nil {
+			return c.PaymentsSendStarsForm(form.FormID, inv)
+		}
+	case *PaymentsPaymentFormObj:
+		if form != nil {
+			return c.PaymentsSendStarsForm(form.FormID, inv)
+		}
+	}
+	return nil, fmt.Errorf("unexpected payment form %T", form)
 }
 
 func (c *Client) GetMyGifts(unique ...bool) ([]*StarGift, error) {
