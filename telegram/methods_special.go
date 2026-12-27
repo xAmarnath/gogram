@@ -13,8 +13,35 @@ import (
 // TLObject is a Telegram request or value that can be encoded in TL.
 type TLObject = tl.Object
 
-//invokeAfterMsg#cb9f372d {X:Type} msg_id:long query:!X = X;
-//invokeAfterMsgs#3dc4b4f0 {X:Type} msg_ids:Vector<long> query:!X = X;
+type InvokeAfterMsgParams struct {
+	MsgID int64
+	Query tl.Object
+}
+
+func (*InvokeAfterMsgParams) CRC() uint32 { return 0xcb9f372d }
+
+func (c *Client) InvokeAfterMsg(msgID int64, query tl.Object, expectedTypes ...reflect.Type) (any, error) {
+	data, err := c.MakeRequest(context.Background(), &InvokeAfterMsgParams{MsgID: msgID, Query: query}, expectedTypes...)
+	if err != nil {
+		return nil, fmt.Errorf("sending InvokeAfterMsg: %w", err)
+	}
+	return data, nil
+}
+
+type InvokeAfterMsgsParams struct {
+	MsgIDs []int64
+	Query  tl.Object
+}
+
+func (*InvokeAfterMsgsParams) CRC() uint32 { return 0x3dc4b4f0 }
+
+func (c *Client) InvokeAfterMsgs(msgIDs []int64, query tl.Object, expectedTypes ...reflect.Type) (any, error) {
+	data, err := c.MakeRequest(context.Background(), &InvokeAfterMsgsParams{MsgIDs: msgIDs, Query: query}, expectedTypes...)
+	if err != nil {
+		return nil, fmt.Errorf("sending InvokeAfterMsgs: %w", err)
+	}
+	return data, nil
+}
 
 type InitConnectionParams struct {
 	ApiID          int32             // Application identifier (see. App configuration)
@@ -37,13 +64,13 @@ func (*InitConnectionParams) FlagIndex() int {
 	return 0
 }
 
-func (c *Client) InitConnection(params *InitConnectionParams) (tl.Object, error) {
-	data, err := c.MakeRequest(context.Background(), params)
+func (c *Client) InitConnection(params *InitConnectionParams, expectedTypes ...reflect.Type) (any, error) {
+	data, err := c.MakeRequest(context.Background(), params, expectedTypes...)
 	if err != nil {
 		return nil, fmt.Errorf("sending InitConnection: %w", err)
 	}
 
-	return data.(tl.Object), nil
+	return data, nil
 }
 
 type InvokeWithLayerParams struct {
@@ -55,16 +82,16 @@ func (*InvokeWithLayerParams) CRC() uint32 {
 	return 0xda9b0d0d
 }
 
-func (c *Client) InvokeWithLayer(layer int, query tl.Object) (tl.Object, error) {
+func (c *Client) InvokeWithLayer(layer int, query tl.Object, expectedTypes ...reflect.Type) (any, error) {
 	data, err := c.MakeRequest(context.Background(), &InvokeWithLayerParams{
 		Layer: int32(layer),
 		Query: query,
-	})
+	}, expectedTypes...)
 	if err != nil {
 		return nil, fmt.Errorf("sending InvokeWithLayer: %w", err)
 	}
 
-	return data.(tl.Object), nil
+	return data, nil
 }
 
 type InvokeWithoutUpdatesParams struct {
@@ -75,14 +102,14 @@ func (*InvokeWithoutUpdatesParams) CRC() uint32 {
 	return 0xbf9459b7
 }
 
-func (c *Client) InvokeWithoutUpdates(query tl.Object) (tl.Object, error) {
+func (c *Client) InvokeWithoutUpdates(query tl.Object, expectedTypes ...reflect.Type) (any, error) {
 	data, err := c.MakeRequest(context.Background(), &InvokeWithoutUpdatesParams{
 		Query: query,
-	})
+	}, expectedTypes...)
 	if err != nil {
 		return nil, fmt.Errorf("sending InvokeWithoutUpdates: %w", err)
 	}
-	return data.(tl.Object), nil
+	return data, nil
 }
 
 type InvokeWithMessagesRangeParams struct {
@@ -94,15 +121,15 @@ func (*InvokeWithMessagesRangeParams) CRC() uint32 {
 	return 0x365275f2
 }
 
-func (c *Client) InvokeWithMessagesRange(r MessageRange, query tl.Object) (tl.Object, error) {
+func (c *Client) InvokeWithMessagesRange(r MessageRange, query tl.Object, expectedTypes ...reflect.Type) (any, error) {
 	data, err := c.MakeRequest(context.Background(), &InvokeWithMessagesRangeParams{
 		Range: r,
 		Query: query,
-	})
+	}, expectedTypes...)
 	if err != nil {
 		return nil, fmt.Errorf("sending InvokeWithMessagesRange: %w", err)
 	}
-	return data.(tl.Object), nil
+	return data, nil
 }
 
 type InvokeWithTakeoutParams struct {
@@ -114,16 +141,16 @@ func (*InvokeWithTakeoutParams) CRC() uint32 {
 	return 0xaca9fd2e
 }
 
-func (c *Client) InvokeWithTakeout(takeoutID int64, query tl.Object) (tl.Object, error) {
+func (c *Client) InvokeWithTakeout(takeoutID int64, query tl.Object, expectedTypes ...reflect.Type) (any, error) {
 	data, err := c.MakeRequest(context.Background(), &InvokeWithTakeoutParams{
 		TakeoutID: takeoutID,
 		Query:     query,
-	})
+	}, expectedTypes...)
 	if err != nil {
 		return nil, fmt.Errorf("sending InvokeWithTakeout: %w", err)
 	}
 
-	return data.(tl.Object), nil
+	return data, nil
 }
 
 // InvokeWithBusinessConnectionParams wraps a query for a Telegram Business bot connection.
@@ -188,11 +215,11 @@ func (*InvokeWithReCaptchaParams) CRC() uint32 {
 
 // InvokeWithReCaptcha invokes query with the supplied reCAPTCHA token.
 // The result retains the query's decoded type, including native bools and slices.
-func (c *Client) InvokeWithReCaptcha(token string, query tl.Object) (any, error) {
+func (c *Client) InvokeWithReCaptcha(token string, query tl.Object, expectedTypes ...reflect.Type) (any, error) {
 	data, err := c.MakeRequest(context.Background(), &InvokeWithReCaptchaParams{
 		Token: token,
 		Query: query,
-	})
+	}, expectedTypes...)
 	if err != nil {
 		return nil, fmt.Errorf("sending InvokeWithReCaptcha: %w", err)
 	}
@@ -213,12 +240,12 @@ func (*InvokeWithGooglePlayIntegrityParams) CRC() uint32 {
 
 // InvokeWithGooglePlayIntegrity invokes query with the exact server nonce and its token.
 // The result retains the query's decoded type, including native bools and slices.
-func (c *Client) InvokeWithGooglePlayIntegrity(nonce, token string, query tl.Object) (any, error) {
+func (c *Client) InvokeWithGooglePlayIntegrity(nonce, token string, query tl.Object, expectedTypes ...reflect.Type) (any, error) {
 	data, err := c.MakeRequest(context.Background(), &InvokeWithGooglePlayIntegrityParams{
 		Nonce: nonce,
 		Token: token,
 		Query: query,
-	})
+	}, expectedTypes...)
 	if err != nil {
 		return nil, fmt.Errorf("sending InvokeWithGooglePlayIntegrity: %w", err)
 	}
@@ -227,6 +254,8 @@ func (c *Client) InvokeWithGooglePlayIntegrity(nonce, token string, query tl.Obj
 
 func init() {
 	tl.RegisterObjects(
+		&InvokeAfterMsgParams{},
+		&InvokeAfterMsgsParams{},
 		&InvokeWithBusinessConnectionParams{},
 		&InvokeWithApnsSecretParams{},
 		&InvokeWithReCaptchaParams{},
