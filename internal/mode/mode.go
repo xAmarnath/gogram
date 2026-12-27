@@ -3,10 +3,13 @@
 package mode
 
 import (
+	"encoding/binary"
 	"fmt"
-	"github.com/xAmarnath/gogram/v2/internal/utils"
 	"io"
 	"net"
+	"sync"
+
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 // Mode is an interface that defines how the connection sides determine the size of transmitted messages.
@@ -88,22 +91,44 @@ func readStorage(size int, buffers ...*utils.ByteBuffer) []byte {
 	return buffers[0].Resize(size)
 }
 
-func writeFrame(writer io.Writer, chunks ...[]byte) error {
-	if len(chunks) == 1 {
-		written, err := writer.Write(chunks[0])
-		if err == nil && written != len(chunks[0]) {
-			return io.ErrShortWrite
-		}
-		return err
-	}
-	size := 0
-	for _, chunk := range chunks {
-		size += len(chunk)
-	}
-	if scatter, ok := writer.(interface {
+type frameBuffers struct {
+	header  [4]byte
+	padding [15]byte
+	chunks  [3][]byte
+	buffers net.Buffers
+}
+
+var frameBuffersPool = sync.Pool{New: func() any { return new(frameBuffers) }}
+
+func writeMessage(writer io.Writer, msg []byte, header uint32, headerSize int, padding []byte) error {
+	size := headerSize + len(msg) + len(padding)
+	scatter, hasScatter := writer.(interface {
 		WriteBuffers(net.Buffers) (int64, error)
-	}); ok {
-		written, err := scatter.WriteBuffers(net.Buffers(chunks))
+	})
+	tcp, isTCP := writer.(*net.TCPConn)
+	if hasScatter || isTCP {
+		frame := frameBuffersPool.Get().(*frameBuffers)
+		binary.LittleEndian.PutUint32(frame.header[:], header)
+		copy(frame.padding[:], padding)
+		frame.chunks[0] = frame.header[:headerSize]
+		frame.chunks[1] = msg
+		count := 2
+		if len(padding) > 0 {
+			frame.chunks[2] = frame.padding[:len(padding)]
+			count = 3
+		}
+		frame.buffers = frame.chunks[:count]
+		var written int64
+		var err error
+		if hasScatter {
+			written, err = scatter.WriteBuffers(frame.buffers)
+		} else {
+			written, err = frame.buffers.WriteTo(tcp)
+		}
+		clear(frame.chunks[:])
+		frame.buffers = nil
+		clear(frame.padding[:])
+		frameBuffersPool.Put(frame)
 		if err == nil && written != int64(size) {
 			return io.ErrShortWrite
 		}
@@ -111,12 +136,15 @@ func writeFrame(writer io.Writer, chunks ...[]byte) error {
 	}
 	buffer := utils.AcquireBuffer(size)
 	defer buffer.Release()
-	offset := 0
-	for _, chunk := range chunks {
-		offset += copy(buffer.Data[offset:], chunk)
-	}
-	written, err := writer.Write(buffer.Data)
-	if err == nil && written != size {
+	binary.LittleEndian.PutUint32(buffer.Data, header)
+	copy(buffer.Data[headerSize:], msg)
+	copy(buffer.Data[headerSize+len(msg):], padding)
+	return writeFrame(writer, buffer.Data)
+}
+
+func writeFrame(writer io.Writer, data []byte) error {
+	written, err := writer.Write(data)
+	if err == nil && written != len(data) {
 		return io.ErrShortWrite
 	}
 	return err

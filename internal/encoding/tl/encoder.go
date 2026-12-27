@@ -35,6 +35,11 @@ func Marshal(v any, dst ...[]byte) ([]byte, error) {
 			result = dst[0]
 		}
 		e.buf = storage
+	} else if cap(e.buf) > marshalMaxCapacity {
+		if err == nil {
+			result = e.buf[:len(e.buf):len(e.buf)]
+		}
+		e.buf = storage
 	} else if err == nil {
 		result = bytes.Clone(e.buf)
 	}

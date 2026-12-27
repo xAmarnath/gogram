@@ -46,16 +46,11 @@ func (m *abridged) WriteMsg(msg []byte) error {
 	if msgLength < int(magicValueSizeMoreThanSingleByte) {
 		header = 1
 	}
-	var prefix [4]byte
-	bsize := prefix[:header]
-	if msgLength < int(magicValueSizeMoreThanSingleByte) {
-		bsize[0] = byte(msgLength)
-		bsize = bsize[:1]
-	} else {
-		binary.LittleEndian.PutUint32(bsize, uint32(msgLength)<<8|magicValueSizeMoreThanSingleByte)
+	prefix := uint32(msgLength)
+	if header == 4 {
+		prefix = prefix<<8 | magicValueSizeMoreThanSingleByte
 	}
-
-	return writeFrame(m.conn, bsize, msg)
+	return writeMessage(m.conn, msg, prefix, header, nil)
 }
 
 func (m *abridged) ReadMsg(buffer ...*utils.ByteBuffer) ([]byte, error) {

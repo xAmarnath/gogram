@@ -27,9 +27,7 @@ func (m *intermediate) WriteMsg(msg []byte) error {
 	if len(msg) < 4 || len(msg) > maxMessageSize || len(msg)%4 != 0 {
 		return fmt.Errorf("invalid message size: %d", len(msg))
 	}
-	var prefix [4]byte
-	binary.LittleEndian.PutUint32(prefix[:], uint32(len(msg)))
-	return writeFrame(m.conn, prefix[:], msg)
+	return writeMessage(m.conn, msg, uint32(len(msg)), 4, nil)
 }
 
 func (m *intermediate) ReadMsg(buffer ...*utils.ByteBuffer) ([]byte, error) {

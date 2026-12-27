@@ -45,12 +45,7 @@ func (m *paddedIntermediate) WriteMsg(msg []byte) error {
 
 	total := len(msg) + padLen
 
-	buffer := utils.AcquireBuffer(4 + total)
-	defer buffer.Release()
-	binary.LittleEndian.PutUint32(buffer.Data, uint32(total))
-	copy(buffer.Data[4:], msg)
-	copy(buffer.Data[4+len(msg):], pad[1:1+padLen])
-	return writeFrame(m.conn, buffer.Data)
+	return writeMessage(m.conn, msg, uint32(total), 4, pad[1:1+padLen])
 }
 
 func (m *paddedIntermediate) ReadMsg(buffer ...*utils.ByteBuffer) ([]byte, error) {
