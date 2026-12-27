@@ -1230,14 +1230,28 @@ type downloadDestination struct {
 	mu       sync.Mutex
 }
 
-func newDownloadDestination(name string, size int64, buffer any, resume bool) (*downloadDestination, error) {
+func newDownloadDestination(name string, size int64, buffer any, resume, confined bool) (*downloadDestination, error) {
 	d := &downloadDestination{name: name}
 	if buffer == nil {
+		if err := os.MkdirAll(filepath.Dir(name), 0755); err != nil {
+			return nil, fmt.Errorf("creating download directory: %w", err)
+		}
 		flags := os.O_CREATE | os.O_RDWR
 		if !resume {
 			flags |= os.O_TRUNC
 		}
-		file, err := os.OpenFile(name, flags, 0666)
+		var file *os.File
+		var err error
+		if confined {
+			root, rootErr := os.OpenRoot(filepath.Dir(name))
+			if rootErr != nil {
+				return nil, rootErr
+			}
+			defer root.Close()
+			file, err = root.OpenFile(filepath.Base(name), flags, 0666)
+		} else {
+			file, err = os.OpenFile(name, flags, 0666)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -1441,7 +1455,14 @@ func (c *Client) newDownloadJob(file any, opts *DownloadOptions) (*downloadJob, 
 		dc = int32(c.GetDC())
 	}
 
-	dest := sanitizePath(getValue(opts.FileName, fileName), fileName)
+	dest := getValue(opts.FileName, fileName)
+	confined := false
+	if opts.Buffer == nil {
+		dest, confined, err = resolveDownloadPath(opts.FileName, fileName)
+		if err != nil {
+			return nil, err
+		}
+	}
 	partSize := chunkSizeCalc(size)
 	if size <= 0 {
 		partSize = 512 * 1024
@@ -1478,7 +1499,7 @@ func (c *Client) newDownloadJob(file any, opts *DownloadOptions) (*downloadJob, 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	destination, err := newDownloadDestination(dest, size, opts.Buffer, resume != nil)
+	destination, err := newDownloadDestination(dest, size, opts.Buffer, resume != nil, confined)
 	if err != nil {
 		return nil, err
 	}

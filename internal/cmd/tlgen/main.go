@@ -2,10 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
-	"io"
 	"log"
-	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -179,13 +178,7 @@ func getSourceLAYER(llayer string, force bool) ([]byte, string, error) {
 	for _, source := range API_SOURCES {
 		log.Printf("INFO: Checking source: %s\n", source)
 		log.Printf("INFO: Checking source: %s\n", source)
-		src, err := http.Get(source)
-		if err != nil {
-			log.Printf("ERROR: Failed to fetch from %s: %v\n", source, err)
-			return nil, "", err
-		}
-
-		remoteAPIVersion, err := io.ReadAll(src.Body)
+		remoteAPIVersion, err := fetchSchema(context.Background(), source)
 		if err != nil {
 			return nil, "", err
 		}
@@ -197,12 +190,7 @@ func getSourceLAYER(llayer string, force bool) ([]byte, string, error) {
 			// https://raw.githubusercontent.com/tdlib/td/refs/heads/master/td/telegram/Version.h
 			// constexpr int32 MTPROTO_LAYER = 194;
 			reg = regexp.MustCompile(`constexpr int32 MTPROTO_LAYER = \d+;`)
-			req, err := http.Get("https://raw.githubusercontent.com/tdlib/td/refs/heads/master/td/telegram/Version.h")
-			if err != nil {
-				return nil, "", err
-			}
-
-			versionH, err := io.ReadAll(req.Body)
+			versionH, err := fetchSchema(context.Background(), "https://raw.githubusercontent.com/tdlib/td/refs/heads/master/td/telegram/Version.h")
 			if err != nil {
 				return nil, "", err
 			}

@@ -725,11 +725,51 @@ func pathIsDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-func sanitizePath(path string, filename string) string {
-	if pathIsDir(path) {
-		return filepath.Join(path, filename)
+func resolveDownloadPath(path, filename string) (string, bool, error) {
+	template := hasDownloadFilenameTemplate(path)
+	if path != "" && !pathIsDir(path) && !template {
+		return path, false, nil
 	}
-	return path
+	if err := validateDownloadFilename(filename); err != nil {
+		return "", false, err
+	}
+	if template {
+		directory, pattern := filepath.Split(path)
+		if hasDownloadFilenameTemplate(directory) {
+			return "", false, errors.New("download filename placeholders must be in the final path component")
+		}
+		ext := filepath.Ext(filename)
+		if ext == filename {
+			ext = ""
+		}
+		expanded := strings.NewReplacer(
+			"{filename}", filename,
+			"{stem}", strings.TrimSuffix(filename, ext),
+			"{original}", filename,
+			"{ext}", ext,
+		).Replace(pattern)
+		if err := validateDownloadFilename(expanded); err != nil {
+			return "", false, fmt.Errorf("invalid download filename template: %w", err)
+		}
+		return filepath.Join(directory, expanded), true, nil
+	}
+	return filepath.Join(path, filename), true, nil
+}
+
+func hasDownloadFilenameTemplate(path string) bool {
+	return strings.Contains(path, "{filename}") || strings.Contains(path, "{stem}") ||
+		strings.Contains(path, "{original}") || strings.Contains(path, "{ext}")
+}
+
+func validateDownloadFilename(filename string) error {
+	stem, _, _ := strings.Cut(filename, ".")
+	stem = strings.TrimRight(stem, " ")
+	reserved := stem != "" && !filepath.IsLocal(stem)
+	if !filepath.IsLocal(filename) || filename == "." ||
+		reserved || strings.ContainsAny(filename, "/\\:\x00") || strings.TrimRight(filename, " .") != filename {
+		return fmt.Errorf("unsafe remote download filename %q: specify DownloadOptions.FileName explicitly", filename)
+	}
+	return nil
 }
 
 func getDocumentExt(doc *DocumentObj) string {

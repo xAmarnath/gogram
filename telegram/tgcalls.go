@@ -112,7 +112,7 @@ func (s *GroupCallStream) GetChannel() *GroupCallStreamChannel {
 }
 
 func (s *GroupCallStream) SetChannel(channel int32) {
-	if channel < 0 || channel >= int32(len(s.Channels)) {
+	if channel < 0 || channel >= int32(len(s.Channels)) || s.Channels[channel] == nil {
 		return
 	}
 	s.selectedChannel = channel
@@ -173,6 +173,9 @@ func (c *Client) GetGroupCallStream(chatId any) (*GroupCallStream, error) {
 	if err != nil {
 		return nil, err
 	}
+	if stream == nil || len(stream.Channels) == 0 || stream.Channels[0] == nil {
+		return nil, fmt.Errorf("group call has no available stream channels")
+	}
 
 	return &GroupCallStream{
 		Channels: stream.Channels,
@@ -182,7 +185,6 @@ func (c *Client) GetGroupCallStream(chatId any) (*GroupCallStream, error) {
 		dcId:     int32(c.GetDC()),
 	}, nil
 }
-
 
 type StartGroupCallOptions struct {
 	Title        string

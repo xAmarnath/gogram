@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -8,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"sync"
 	"time"
 
@@ -20,6 +24,7 @@ var (
 	logMutex         sync.Mutex
 	logBroadcast     = make(chan string, 100)
 	webUITypeHandler *gen.WebUIMissingTypeHandler
+	generationMutex  sync.Mutex
 )
 
 type MissingTypeRequest struct {
@@ -83,24 +88,35 @@ func startWebUI() {
 	}
 	gen.SetMissingTypeHandler(webUITypeHandler)
 
-	http.HandleFunc("/", serveIndex)
-	http.HandleFunc("/api/diff", handleDiff)
-	http.HandleFunc("/api/generate", handleGenerate)
-	http.HandleFunc("/api/fetch-remote", handleFetchRemote)
-	http.HandleFunc("/api/logs", handleLogs)
-	http.HandleFunc("/api/missing-type", handleMissingType)
-	http.HandleFunc("/api/missing-type/response", handleMissingTypeResponse)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", serveIndex)
+	mux.HandleFunc("/api/diff", handleDiff)
+	mux.HandleFunc("/api/generate", handleGenerate)
+	mux.HandleFunc("/api/fetch-remote", handleFetchRemote)
+	mux.HandleFunc("/api/logs", handleLogs)
+	mux.HandleFunc("/api/missing-type", handleMissingType)
+	mux.HandleFunc("/api/missing-type/response", handleMissingTypeResponse)
 
-	port := ":8080"
+	port := "8080"
 	if len(os.Args) > 1 {
-		port = ":" + os.Args[1]
+		port = os.Args[1]
 	}
-	log.Printf("INFO: Starting web UI on http://localhost%s\n", port)
-	fmt.Printf("Open http://localhost%s in your browser\n", port)
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
+		log.Fatal("invalid web UI port")
+	}
+	tokenBytes := make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		log.Fatal(err)
+	}
+	token := hex.EncodeToString(tokenBytes)
+	host := "127.0.0.1:" + port
+	fmt.Printf("Open http://%s/?token=%s in your browser\n", host, token)
+	server := &http.Server{Addr: host, Handler: secureWebUI(mux, token, host), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
+	if err := server.ListenAndServe(); err != nil {
+		log.Fatal(err)
+	}
 
-	if err := http.ListenAndServe(port, nil); err != nil {
-		log.Fatalf("ERROR: Failed to start web server: %v\n", err)
-	}
 }
 
 func serveIndex(w http.ResponseWriter, r *http.Request) {
@@ -115,7 +131,10 @@ func handleDiff(w http.ResponseWriter, r *http.Request) {
 		RemoteURL string `json:"remote_url"`
 	}
 	if r.Method == "POST" {
-		json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 	}
 
 	localLayer := getAPILayerFromFile(tlLOC)
@@ -148,10 +167,18 @@ func handleDiff(w http.ResponseWriter, r *http.Request) {
 
 	// Parse both schemas
 	localSchemaBytes, _ := os.ReadFile(tlLOC)
-	localSchema, _ := tlparser.ParseSchema(string(localSchemaBytes))
+	localSchema, parseErr := tlparser.ParseSchema(string(localSchemaBytes))
+	if parseErr != nil {
+		http.Error(w, "invalid local schema", http.StatusInternalServerError)
+		return
+	}
 
 	remoteAPIVersion = cleanComments(remoteAPIVersion)
-	remoteSchema, _ := tlparser.ParseSchema(string(remoteAPIVersion))
+	remoteSchema, parseErr := tlparser.ParseSchema(string(remoteAPIVersion))
+	if parseErr != nil {
+		http.Error(w, "invalid remote schema", http.StatusBadGateway)
+		return
+	}
 
 	diff := comparSchemas(localSchema, remoteSchema)
 	diff.LocalLayer = localLayer
@@ -172,7 +199,12 @@ func handleGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !generationMutex.TryLock() {
+		http.Error(w, "generation already running", http.StatusConflict)
+		return
+	}
 	go func() {
+		defer generationMutex.Unlock()
 		if req.Local {
 			log.Println("INFO: Starting generation from local schema file")
 			if err := root(tlLOC, desLOC, req.Docs, getAPILayerFromFile(tlLOC)); err != nil {
@@ -206,16 +238,19 @@ func handleGenerate(w http.ResponseWriter, r *http.Request) {
 			log.Printf("INFO: Updating from layer %s to %s\n", localLayer, remoteLayer)
 			remoteAPIVersion = cleanComments(remoteAPIVersion)
 
-			file, err := os.OpenFile(tlLOC, os.O_RDWR|os.O_CREATE, 0600)
-			if err != nil {
-				log.Printf("ERROR: Failed to open schema file: %v\n", err)
+			schema, err := tlparser.ParseSchema(string(remoteAPIVersion))
+			if err != nil || schema == nil || len(schema.Objects) == 0 || len(schema.Methods) == 0 {
+				log.Printf("ERROR: Invalid remote schema: %v", err)
 				return
 			}
-			defer file.Close()
-
-			file.Truncate(0)
-			file.Seek(0, 0)
-			file.WriteString(string(remoteAPIVersion))
+			if _, err := strconv.Atoi(remoteLayer); err != nil {
+				log.Printf("ERROR: Invalid layer: %v", err)
+				return
+			}
+			if err := os.WriteFile(tlLOC, remoteAPIVersion, 0600); err != nil {
+				log.Printf("ERROR: Writing schema: %v", err)
+				return
+			}
 
 			log.Println("INFO: Generating code from updated schema")
 			if err := root(tlLOC, desLOC, req.Docs, remoteLayer); err != nil {
@@ -243,11 +278,13 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 
 	// Send existing logs
 	logMutex.Lock()
-	for _, msg := range logBuffer {
+	snapshot := append([]string(nil), logBuffer...)
+	logMutex.Unlock()
+	for _, msg := range snapshot {
+		http.NewResponseController(w).SetWriteDeadline(time.Now().Add(15 * time.Second))
 		fmt.Fprintf(w, "data: %s\n\n", escapeJSON(msg))
 		flusher.Flush()
 	}
-	logMutex.Unlock()
 
 	// Stream new logs
 	ticker := time.NewTicker(100 * time.Millisecond)
@@ -256,9 +293,11 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case msg := <-logBroadcast:
+			http.NewResponseController(w).SetWriteDeadline(time.Now().Add(15 * time.Second))
 			fmt.Fprintf(w, "data: %s\n\n", escapeJSON(msg))
 			flusher.Flush()
 		case <-ticker.C:
+			http.NewResponseController(w).SetWriteDeadline(time.Now().Add(15 * time.Second))
 			fmt.Fprintf(w, ": keepalive\n\n")
 			flusher.Flush()
 		case <-r.Context().Done():
@@ -283,6 +322,7 @@ func handleMissingType(w http.ResponseWriter, r *http.Request) {
 		case typeName := <-webUITypeHandler.RequestCh:
 			req := MissingTypeRequest{Type: typeName}
 			data, _ := json.Marshal(req)
+			http.NewResponseController(w).SetWriteDeadline(time.Now().Add(15 * time.Second))
 			fmt.Fprintf(w, "data: %s\n\n", string(data))
 			flusher.Flush()
 		case <-r.Context().Done():
@@ -303,7 +343,12 @@ func handleMissingTypeResponse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	webUITypeHandler.ResponseCh <- resp.Input
+	select {
+	case webUITypeHandler.ResponseCh <- resp.Input:
+	default:
+		http.Error(w, "no pending type response slot", http.StatusConflict)
+		return
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
@@ -311,15 +356,9 @@ func handleMissingTypeResponse(w http.ResponseWriter, r *http.Request) {
 
 func fetchFromSource(url string) ([]byte, string, error) {
 	log.Printf("INFO: Fetching schema from: %s\n", url)
-	resp, err := http.Get(url)
+	data, err := fetchSchema(context.Background(), url)
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to fetch: %w", err)
-	}
-	defer resp.Body.Close()
-
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, "", fmt.Errorf("failed to read response: %w", err)
+		return nil, "", err
 	}
 
 	// Try to extract layer
@@ -635,7 +674,7 @@ function loadDiff(){
   const url='/api/diff';
   const options=customUrl?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({remote_url:customUrl})}:{};
   fetch(url,options).then(r=>r.json()).then(data=>{
-    if(data.error){diffResultDiv.innerHTML='<div class="empty" style="color:var(--red)">Error: '+data.error+'</div>';return}
+    if(data.error){diffResultDiv.innerHTML='<div class="empty" style="color:var(--red)">Error: '+escapeHtml(data.error)+'</div>';return}
     document.getElementById('localLayer').textContent=data.local_layer;
     document.getElementById('remoteLayer').textContent=data.remote_layer;
     diffSummary.innerHTML=summaryStat('New types',data.new_types,'green')+summaryStat('Updated types',data.updated_types,'amber')+summaryStat('Deleted types',data.deleted_types,'red')+summaryStat('New methods',data.new_methods,'green')+summaryStat('Updated methods',data.updated_methods,'amber')+summaryStat('Deleted methods',data.deleted_methods,'red');

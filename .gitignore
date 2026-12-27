@@ -10,3 +10,4 @@ _scratch/*
 /benchmarks/
 /PERFORMANCE_V2.md
 *_bench_test.go
+/telegram/media_path_test.go
