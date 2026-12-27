@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/xAmarnath/gogram/internal/encoding/tl"
-	"github.com/xAmarnath/gogram/internal/utils"
+	"github.com/xAmarnath/gogram/v2/internal/encoding/tl"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 // paddedIntermediate implements the padded intermediate MTProto transport.

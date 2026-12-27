@@ -16,7 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/xAmarnath/gogram/telegram"
+	"github.com/xAmarnath/gogram/v2/telegram"
 )
 
 var appId = 6 // fill in your app id here

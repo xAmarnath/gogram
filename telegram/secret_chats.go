@@ -12,8 +12,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/xAmarnath/gogram/internal/utils"
-	"github.com/xAmarnath/gogram/telegram/e2e"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
+	"github.com/xAmarnath/gogram/v2/telegram/e2e"
 )
 
 func mixRandom(serverRandom []byte) []byte {

@@ -15,15 +15,20 @@ func (b *ByteBuffer) Resize(size int) []byte {
 	return b.Data
 }
 
-var bytePools [11]sync.Pool
+var bufferCapacities = [...]int{
+	1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144,
+	524288, 524288 + 4096, 1048576, 1048576 + 4096,
+}
+
+var bytePools [len(bufferCapacities)]sync.Pool
 
 func bufferClass(size int) (int, int) {
-	index, capacity := 0, 1024
-	for capacity < size && index < len(bytePools)-1 {
-		index++
-		capacity <<= 1
+	for index, capacity := range bufferCapacities {
+		if size <= capacity {
+			return index, capacity
+		}
 	}
-	return index, capacity
+	return len(bufferCapacities) - 1, bufferCapacities[len(bufferCapacities)-1]
 }
 
 func AcquireBuffer(size int) *ByteBuffer {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/xAmarnath/gogram/telegram"
+	"github.com/xAmarnath/gogram/v2/telegram"
 )
 
 // This function decodes the Telethon Session String to gogram's Session Format

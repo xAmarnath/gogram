@@ -4,7 +4,7 @@ go 1.25.0
 
 require (
 	github.com/quic-go/quic-go v0.54.1
-	github.com/xAmarnath/gogram v0.0.0
+	github.com/xAmarnath/gogram/v2 v2.0.0
 )
 
 require (
@@ -19,4 +19,4 @@ require (
 	golang.org/x/tools v0.22.0 // indirect
 )
 
-replace github.com/xAmarnath/gogram => ../..
+replace github.com/xAmarnath/gogram/v2 => ../..

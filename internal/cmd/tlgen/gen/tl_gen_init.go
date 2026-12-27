@@ -6,7 +6,7 @@ import (
 	"github.com/dave/jennifer/jen"
 )
 
-var tlPackagePath = "github.com/xAmarnath/gogram/internal/encoding/tl"
+var tlPackagePath = "github.com/xAmarnath/gogram/v2/internal/encoding/tl"
 
 func (g *Generator) generateInit(file *jen.File, _ bool) {
 	structs, enums := g.getAllConstructors()
@@ -27,7 +27,7 @@ func (*Generator) createInitStructs(itemNames ...string) jen.Code {
 
 	structs := make([]jen.Code, len(itemNames))
 	for i, item := range itemNames {
-		structs[i] = jen.Op("&").Id(item).Block()
+		structs[i] = jen.Parens(jen.Op("*").Id(item)).Call(jen.Nil())
 	}
 
 	stmt := jen.Qual(tlPackagePath, "RegisterObjects").Call(
@@ -56,7 +56,7 @@ func (g *Generator) createCustomInitStructs() jen.Code {
 	for _, name := range names {
 		crc := customStructs[name]
 		statements = append(statements, jen.Qual(tlPackagePath, "RegisterObject").Call(
-			jen.Op("&").Id(name).Block(),
+			jen.Parens(jen.Op("*").Id(name)).Call(jen.Nil()),
 			jen.Lit(crc),
 		))
 	}

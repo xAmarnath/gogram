@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/xAmarnath/gogram/internal/utils"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 
 	"slices"
 )

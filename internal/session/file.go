@@ -20,9 +20,9 @@ import (
 
 	"errors"
 
-	aes "github.com/xAmarnath/gogram/internal/aes_ige"
-	"github.com/xAmarnath/gogram/internal/encoding/tl"
-	"github.com/xAmarnath/gogram/internal/utils"
+	aes "github.com/xAmarnath/gogram/v2/internal/aes_ige"
+	"github.com/xAmarnath/gogram/v2/internal/encoding/tl"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 // defaultAESKey is used when no AuthAESKey is supplied. The session file

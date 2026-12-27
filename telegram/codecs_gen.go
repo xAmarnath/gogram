@@ -2,7 +2,7 @@
 
 package telegram
 
-import "github.com/xAmarnath/gogram/internal/encoding/tl"
+import "github.com/xAmarnath/gogram/v2/internal/encoding/tl"
 import "reflect"
 
 func (*AccountAcceptAuthorizationParams) NewTLObject() tl.Object {

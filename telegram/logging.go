@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/xAmarnath/gogram/internal/utils"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 // Logger interface allows users to provide custom logging implementations

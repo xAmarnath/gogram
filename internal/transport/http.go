@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/xAmarnath/gogram/internal/encoding/tl"
-	"github.com/xAmarnath/gogram/internal/mtproto/messages"
+	"github.com/xAmarnath/gogram/v2/internal/encoding/tl"
+	"github.com/xAmarnath/gogram/v2/internal/mtproto/messages"
 )
 
 type httpTransport struct {

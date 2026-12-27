@@ -22,7 +22,7 @@ import (
 
 	"errors"
 
-	"github.com/xAmarnath/gogram/internal/utils"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 var (

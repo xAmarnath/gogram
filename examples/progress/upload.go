@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/xAmarnath/gogram/telegram"
+	"github.com/xAmarnath/gogram/v2/telegram"
 )
 
 const (

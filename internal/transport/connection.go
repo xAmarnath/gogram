@@ -174,6 +174,15 @@ func (t *tcpConn) Write(b []byte) (int, error) {
 	return t.conn.Write(b)
 }
 
+func (connection *tcpConn) WriteBuffers(buffers net.Buffers) (int64, error) {
+	if connection.timeout > 0 {
+		if err := connection.conn.SetWriteDeadline(time.Now().Add(connection.timeout)); err != nil {
+			return 0, err
+		}
+	}
+	return buffers.WriteTo(connection.conn)
+}
+
 func (t *tcpConn) Read(b []byte) (int, error) {
 	t.readMu.Lock()
 	defer t.readMu.Unlock()

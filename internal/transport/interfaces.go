@@ -7,7 +7,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/xAmarnath/gogram/internal/utils"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 type ConnConfig any

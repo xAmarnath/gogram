@@ -4,7 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 
-	"github.com/xAmarnath/gogram/telegram"
+	"github.com/xAmarnath/gogram/v2/telegram"
 )
 
 // This function decodes the Pyrogram Session String to gogram's Session Format

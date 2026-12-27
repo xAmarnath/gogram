@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/xAmarnath/gogram/telegram"
+	"github.com/xAmarnath/gogram/v2/telegram"
 )
 
 var paidUsers = make(map[int64]int32)

@@ -12,8 +12,8 @@ import (
 
 	"errors"
 
-	ige "github.com/xAmarnath/gogram/internal/aes_ige"
-	"github.com/xAmarnath/gogram/internal/utils"
+	ige "github.com/xAmarnath/gogram/v2/internal/aes_ige"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 // Common is a message (either encrypted or unencrypted) used for communication between the client and server.

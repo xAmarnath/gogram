@@ -4,7 +4,7 @@ import (
 	"context"
 	"log"
 
-	"github.com/xAmarnath/gogram/telegram"
+	"github.com/xAmarnath/gogram/v2/telegram"
 )
 
 // Broadcasting to bot users / chats using updates.GetDifference

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/xAmarnath/gogram/internal/encoding/tl"
-	"github.com/xAmarnath/gogram/internal/utils"
+	"github.com/xAmarnath/gogram/v2/internal/encoding/tl"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 type intermediate struct {
@@ -27,11 +27,9 @@ func (m *intermediate) WriteMsg(msg []byte) error {
 	if len(msg) < 4 || len(msg) > maxMessageSize || len(msg)%4 != 0 {
 		return fmt.Errorf("invalid message size: %d", len(msg))
 	}
-	buf := utils.AcquireBuffer(4 + len(msg))
-	defer buf.Release()
-	binary.LittleEndian.PutUint32(buf.Data, uint32(len(msg)))
-	copy(buf.Data[4:], msg)
-	return writeFrame(m.conn, buf.Data)
+	var prefix [4]byte
+	binary.LittleEndian.PutUint32(prefix[:], uint32(len(msg)))
+	return writeFrame(m.conn, prefix[:], msg)
 }
 
 func (m *intermediate) ReadMsg(buffer ...*utils.ByteBuffer) ([]byte, error) {

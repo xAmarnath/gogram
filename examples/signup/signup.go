@@ -24,8 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xAmarnath/gogram/telegram"
 	"github.com/quic-go/quic-go/http3"
+	"github.com/xAmarnath/gogram/v2/telegram"
 )
 
 const (

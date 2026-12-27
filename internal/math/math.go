@@ -9,7 +9,7 @@ import (
 	"math/big"
 	"math/bits"
 
-	ige "github.com/xAmarnath/gogram/internal/aes_ige"
+	ige "github.com/xAmarnath/gogram/v2/internal/aes_ige"
 )
 
 // DoRSAPad implements the RSA_PAD scheme used by modern Telegram DCs (all CDN

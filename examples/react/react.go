@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/xAmarnath/gogram/telegram"
+	"github.com/xAmarnath/gogram/v2/telegram"
 )
 
 const (

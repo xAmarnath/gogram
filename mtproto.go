@@ -20,14 +20,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/xAmarnath/gogram/internal/encoding/tl"
-	"github.com/xAmarnath/gogram/internal/keys"
-	"github.com/xAmarnath/gogram/internal/mode"
-	"github.com/xAmarnath/gogram/internal/mtproto/messages"
-	"github.com/xAmarnath/gogram/internal/mtproto/objects"
-	"github.com/xAmarnath/gogram/internal/session"
-	"github.com/xAmarnath/gogram/internal/transport"
-	"github.com/xAmarnath/gogram/internal/utils"
+	"github.com/xAmarnath/gogram/v2/internal/encoding/tl"
+	"github.com/xAmarnath/gogram/v2/internal/keys"
+	"github.com/xAmarnath/gogram/v2/internal/mode"
+	"github.com/xAmarnath/gogram/v2/internal/mtproto/messages"
+	"github.com/xAmarnath/gogram/v2/internal/mtproto/objects"
+	"github.com/xAmarnath/gogram/v2/internal/session"
+	"github.com/xAmarnath/gogram/v2/internal/transport"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 const (

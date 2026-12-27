@@ -74,7 +74,7 @@ func RegisterEnums(enums ...Object) {
 	registryMu.Lock()
 	defer registryMu.Unlock()
 	for _, e := range enums {
-		if _, found := enumCrcs[e.CRC()]; found {
+		if _, found := objectByCrc[e.CRC()]; found {
 			panic(fmt.Errorf("enum with that crc already registered"))
 		}
 

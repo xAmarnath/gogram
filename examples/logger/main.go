@@ -6,7 +6,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/xAmarnath/gogram/telegram"
+	"github.com/xAmarnath/gogram/v2/telegram"
 )
 
 // MySimpleLogger implements telegram.SimpleLogger with just 8 basic methods

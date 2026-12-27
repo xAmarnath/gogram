@@ -5,7 +5,7 @@ package main
 import (
 	"fmt"
 
-	tg "github.com/xAmarnath/gogram/telegram"
+	tg "github.com/xAmarnath/gogram/v2/telegram"
 )
 
 func main() {

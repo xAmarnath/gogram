@@ -16,8 +16,8 @@
 
 <div align='center'>
 	
-[![GoDoc](https://godoc.org/github.com/xAmarnath/gogram?status.svg)](https://godoc.org/github.com/xAmarnath/gogram)
-[![Go Report Card](https://goreportcard.com/badge/github.com/xAmarnath/gogram)](https://goreportcard.com/report/github.com/xAmarnath/gogram)
+[![GoDoc](https://godoc.org/github.com/xAmarnath/gogram/v2?status.svg)](https://godoc.org/github.com/xAmarnath/gogram/v2)
+[![Go Report Card](https://goreportcard.com/badge/github.com/xAmarnath/gogram/v2)](https://goreportcard.com/report/github.com/xAmarnath/gogram/v2)
 [![License](https://img.shields.io/github/license/xAmarnath/gogram.svg)](https://img.shields.io/github/license/xAmarnath/gogram.svg)
 [![GitHub stars](https://img.shields.io/github/stars/xAmarnath/gogram.svg?style=social&label=Stars)](https://img.shields.io/github/stars/xAmarnath/gogram.svg?style=social&label=Stars)
 [![GitHub forks](https://img.shields.io/github/forks/xAmarnath/gogram.svg?style=social&label=Fork)](https://img.shields.io/github/forks/xAmarnath/gogram.svg?style=social&label=Fork)
@@ -36,38 +36,37 @@ framework. It enables you to easily interact with the main Telegram API through 
 identity (bot API alternative) using Go.</p>
 <br>
 
-> Gogram is currently in its stable release stage. While there may still be a few bugs, feel free to use it and provide feedback if you encounter any issues or rough edges. 😊
-
 ## setup
+
+The v2 module path is `github.com/xAmarnath/gogram/v2`.
 
 <p>please note that gogram requires Go <b>1.25</b> or later</p>
 
-```bash
-go get github.com/xAmarnath/gogram/telegram@v1.8.0-beta.13
-```
-
-### migrating from the previous module path
-
-Starting with `v1.8.0-beta.13`, the module path is `github.com/xAmarnath/gogram`.
-Update existing imports from `github.com/amarnathcjd/gogram` to
-`github.com/xAmarnath/gogram`, including any subpackages. If you added a temporary
-`replace` directive for the old module, remove it, then install the new version:
+Install with:
 
 ```bash
-go mod edit -dropreplace=github.com/amarnathcjd/gogram
-go get github.com/xAmarnath/gogram/telegram@v1.8.0-beta.13
-go mod tidy
+go get github.com/xAmarnath/gogram/v2@v2.0.0
 ```
 
-Older tags retain the previous module path. Use the explicit version above;
-`@latest` may select an older stable release.
+### migrating from v1
+
+Update imports from `github.com/xAmarnath/gogram/...` to
+`github.com/xAmarnath/gogram/v2/...`, for example:
+
+```go
+import "github.com/xAmarnath/gogram/v2/telegram"
+```
 
 ## quick start
 
 ```golang
 package main
 
-import "github.com/xAmarnath/gogram/telegram"
+import (
+	"log"
+
+	"github.com/xAmarnath/gogram/v2/telegram"
+)
 
 func main() {
 	client, err := telegram.NewClient(telegram.ClientConfig{

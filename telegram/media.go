@@ -1,4 +1,4 @@
-﻿// Copyright (c) 2025 @AmarnathCJD
+// Copyright (c) 2025 @AmarnathCJD
 
 package telegram
 
@@ -26,9 +26,9 @@ import (
 
 	"errors"
 
-	mtproto "github.com/xAmarnath/gogram"
-	"github.com/xAmarnath/gogram/internal/encoding/tl"
-	"github.com/xAmarnath/gogram/internal/utils"
+	mtproto "github.com/xAmarnath/gogram/v2"
+	"github.com/xAmarnath/gogram/v2/internal/encoding/tl"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 const (
@@ -125,6 +125,9 @@ func (wp *WorkerPool) Next(ctx context.Context) *ExSender {
 
 func (wp *WorkerPool) WaitReady(ctx context.Context) bool {
 	for {
+		if ctx.Err() != nil {
+			return false
+		}
 		wp.Lock()
 		count := len(wp.workers)
 		wp.Unlock()
@@ -405,8 +408,45 @@ func downloadRetryDelay(attempt int) time.Duration {
 }
 
 type uploadPart struct {
-	index int
-	data  []byte
+	index  int
+	data   []byte
+	reader io.ReaderAt
+	offset int64
+	size   int
+	pool   chan []byte
+}
+
+func (part *uploadPart) load() error {
+	if part.data != nil {
+		return nil
+	}
+	select {
+	case part.data = <-part.pool:
+	default:
+	}
+	if cap(part.data) < part.size {
+		part.data = make([]byte, part.size)
+	}
+	part.data = part.data[:part.size]
+	count, err := part.reader.ReadAt(part.data, part.offset)
+	if count != part.size && (err == nil || err == io.EOF) {
+		err = io.ErrUnexpectedEOF
+	}
+	if err != nil && err != io.EOF {
+		return fmt.Errorf("reading part %d at offset %d: %w", part.index, part.offset, err)
+	}
+	return nil
+}
+
+func (part *uploadPart) release() {
+	if part.data != nil {
+		buffer := part.data
+		part.data = nil
+		select {
+		case part.pool <- buffer:
+		default:
+		}
+	}
 }
 
 type byteThrottle struct {
@@ -578,6 +618,7 @@ func (c *Client) UploadFile(src any, Opts ...*UploadOptions) (InputFile, error) 
 	}
 
 	partCh := make(chan uploadPart, numWorkers*2)
+	partBuffers := make(chan []byte, numWorkers)
 
 	var wg sync.WaitGroup
 	for i := 0; i < numWorkers; i++ {
@@ -590,7 +631,7 @@ func (c *Client) UploadFile(src any, Opts ...*UploadOptions) (InputFile, error) 
 					drainParts(partCh)
 					return
 				}
-				doneBytes.Add(int64(len(part.data)))
+				doneBytes.Add(int64(part.size))
 			}
 		}()
 	}
@@ -605,22 +646,19 @@ func (c *Client) UploadFile(src any, Opts ...*UploadOptions) (InputFile, error) 
 		if remaining := size - offset; remaining < int64(chunkLen) {
 			chunkLen = int(remaining)
 		}
-		buf := make([]byte, chunkLen)
-		n, err := readerAt.ReadAt(buf, offset)
-		if n != chunkLen && (err == nil || err == io.EOF) {
-			err = io.ErrUnexpectedEOF
-		}
-		if err != nil && err != io.EOF {
-			dispatchErr = fmt.Errorf("reading part %d at offset %d: %w", p, offset, err)
-			break
-		}
-		buf = buf[:n]
+		part := uploadPart{index: p, reader: readerAt, offset: offset, size: chunkLen, pool: partBuffers}
 		if md5sum != nil {
-			md5sum.Write(buf)
+			if err := part.load(); err != nil {
+				part.release()
+				dispatchErr = err
+				break
+			}
+			md5sum.Write(part.data)
 		}
 		select {
 		case <-uploadCtx.Done():
-		case partCh <- uploadPart{index: p, data: buf}:
+			part.release()
+		case partCh <- part:
 		}
 	}
 	if dispatchErr != nil {
@@ -678,7 +716,8 @@ func rootCtx(ctx context.Context) context.Context {
 }
 
 func drainParts(ch <-chan uploadPart) {
-	for range ch {
+	for part := range ch {
+		part.release()
 	}
 }
 
@@ -745,16 +784,17 @@ func isUploadFatal(err error) bool {
 
 func uploadOnePart(ctx context.Context, c *Client, w *WorkerPool, log *partLogAggregator, part uploadPart, fileId int64, totalParts int, isBigFile bool, opts *UploadOptions, throttle *byteThrottle) error {
 	const maxAttempts = 20
+	defer part.release()
 	var lastErr error
 	for attempt := range maxAttempts {
-		if err := throttle.wait(ctx, len(part.data)); err != nil {
+		if err := throttle.wait(ctx, part.size); err != nil {
 			return err
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 
-		reqTimeout := uploadRequestTimeout(len(part.data), attempt)
+		reqTimeout := uploadRequestTimeout(part.size, attempt)
 		reqCtx, cancel := context.WithTimeout(ctx, reqTimeout)
 		sender := w.Next(reqCtx)
 		if sender == nil {
@@ -772,24 +812,30 @@ func uploadOnePart(ctx context.Context, c *Client, w *WorkerPool, log *partLogAg
 			continue
 		}
 
-		var err error
-		var response any
-		if isBigFile {
-			response, err = c.transferRequest(ctx, sender.MTProto, true, len(part.data), reqTimeout, &UploadSaveBigFilePartParams{
-				FileID:         fileId,
-				FilePart:       int32(part.index),
-				FileTotalParts: int32(totalParts),
-				Bytes:          part.data,
-			})
-		} else {
-			response, err = c.transferRequest(ctx, sender.MTProto, true, len(part.data), reqTimeout, &UploadSaveFilePartParams{
+		var readErr error
+		response, err := c.transferRequest(ctx, sender.MTProto, true, part.size, reqTimeout, nil, func() (tl.Object, error) {
+			if readErr = part.load(); readErr != nil {
+				return nil, readErr
+			}
+			if isBigFile {
+				return &UploadSaveBigFilePartParams{
+					FileID:         fileId,
+					FilePart:       int32(part.index),
+					FileTotalParts: int32(totalParts),
+					Bytes:          part.data,
+				}, nil
+			}
+			return &UploadSaveFilePartParams{
 				FileID:   fileId,
 				FilePart: int32(part.index),
 				Bytes:    part.data,
-			})
-		}
+			}, nil
+		})
 		cancel()
 		w.FreeWorker(sender)
+		if readErr != nil {
+			return readErr
+		}
 		if err == nil && response != true {
 			return fmt.Errorf("server did not accept upload part %d", part.index)
 		}
@@ -991,13 +1037,13 @@ func (c *Client) uploadSequential(file io.Reader, size int64, fileName string, o
 					FilePart:       int32(p),
 					FileTotalParts: filePartsField,
 					Bytes:          currentPart,
-				})
+				}, nil)
 			} else {
 				response, uploadErr = c.transferRequest(uploadCtx, c.MTProto, true, len(currentPart), reqTimeout, &UploadSaveFilePartParams{
 					FileID:   fileId,
 					FilePart: int32(p),
 					Bytes:    currentPart,
-				})
+				}, nil)
 			}
 			if uploadErr == nil && response != true {
 				return nil, fmt.Errorf("server did not accept upload part %d", p)
@@ -1784,7 +1830,7 @@ func (j *downloadJob) fetchPart(ctx context.Context, pool *WorkerPool, part down
 	if err := j.throttle.wait(ctx, part.limit); err != nil {
 		return downloadResult{}, err
 	}
-	response, err := j.client.transferRequest(ctx, sender.MTProto, false, part.limit, j.requestTimeout(part.limit, attempt), request)
+	response, err := j.client.transferRequest(ctx, sender.MTProto, false, part.limit, j.requestTimeout(part.limit, attempt), request, nil)
 	if j.opts.Delay > 0 {
 		if sleepErr := sleepContext(ctx, time.Duration(j.opts.Delay)*time.Millisecond); sleepErr != nil && err == nil {
 			if file, ok := response.(*UploadFileObj); ok {
@@ -1934,7 +1980,7 @@ func (j *downloadJob) fetchCDNBlock(ctx context.Context, cdn *cdnRedirect, part 
 		FileToken: cdn.fileToken,
 		Offset:    part.offset,
 		Limit:     int32(part.limit),
-	})
+	}, nil)
 	if err != nil {
 		j.log.recordFailure(part.index, err, sender)
 		return downloadResult{}, err
@@ -1964,7 +2010,7 @@ func (j *downloadJob) reuploadCDN(ctx context.Context, cdn *cdnRedirect, request
 	_, err := j.client.transferRequest(ctx, cdn.origin.MTProto, false, 0, j.requestTimeout(0, 0), &UploadReuploadCdnFileParams{
 		FileToken:    cdn.fileToken,
 		RequestToken: requestToken,
-	})
+	}, nil)
 	return err
 }
 
@@ -2155,7 +2201,10 @@ func initializeTransferWorkers(numWorkers int, dc int32, c *Client, w *WorkerPoo
 		slots = min(slots, c.transferWorkerLimit(false, true))
 	}
 	w.requestLimit = slots
-	connections := transferConnectionCount(slots)
+	c.clientData.meMu.RLock()
+	bot := c.clientData.me != nil && c.clientData.me.Bot
+	c.clientData.meMu.RUnlock()
+	connections := transferConnectionCount(slots, bot, download)
 	add := func(sender *ExSender, index int) {
 		for range transferConnectionSlots(slots, connections, index) {
 			w.AddWorker(sender)
@@ -3047,7 +3096,7 @@ func (j *downloadJob) fetchPartCDN(ctx context.Context, cdn *cdnRedirect, part d
 		}
 		h := find()
 		if h == nil {
-			response, err := j.client.transferRequest(ctx, cdn.origin.MTProto, false, 0, j.requestTimeout(part.limit, attempt), &UploadGetCdnFileHashesParams{FileToken: cdn.fileToken, Offset: cursor})
+			response, err := j.client.transferRequest(ctx, cdn.origin.MTProto, false, 0, j.requestTimeout(part.limit, attempt), &UploadGetCdnFileHashesParams{FileToken: cdn.fileToken, Offset: cursor}, nil)
 			if err != nil {
 				return downloadResult{}, err
 			}
@@ -3132,7 +3181,7 @@ type transferTicket struct {
 	started time.Time
 }
 
-func (c *Client) transferRequest(ctx context.Context, sender *mtproto.MTProto, upload bool, bytes int, timeout time.Duration, request tl.Object) (any, error) {
+func (c *Client) transferRequest(ctx context.Context, sender *mtproto.MTProto, upload bool, bytes int, timeout time.Duration, request tl.Object, prepare func() (tl.Object, error)) (any, error) {
 	p := c.transferPacer(sender.GetDC(), upload)
 	media := false
 	if addr, ok := c.DcList.GetMediaAddr(sender.GetDC(), c.IpV6); ok {
@@ -3141,6 +3190,13 @@ func (c *Client) transferRequest(ctx context.Context, sender *mtproto.MTProto, u
 	ticket, err := p.acquire(ctx, bytes, c.transferWorkerLimit(upload, media))
 	if err != nil {
 		return nil, err
+	}
+	if prepare != nil {
+		request, err = prepare()
+		if err != nil {
+			p.finish(ticket, 0, err)
+			return nil, err
+		}
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	response, err := sender.MakeRequestOnce(reqCtx, request)
@@ -3194,6 +3250,12 @@ func (c *Client) transferPacer(dc int, upload bool) *transferPacer {
 }
 
 func (p *transferPacer) acquire(ctx context.Context, bytes int, limits ...int) (transferTicket, error) {
+	var timer *time.Timer
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
 	for {
 		if err := ctx.Err(); err != nil {
 			return transferTicket{}, err
@@ -3225,7 +3287,11 @@ func (p *transferPacer) acquire(ctx context.Context, bytes int, limits ...int) (
 		wait := until.Sub(now)
 		p.mu.Unlock()
 		if wait > 0 {
-			timer := time.NewTimer(wait)
+			if timer == nil {
+				timer = time.NewTimer(wait)
+			} else {
+				timer.Reset(wait)
+			}
 			select {
 			case <-ctx.Done():
 				timer.Stop()
@@ -3423,7 +3489,10 @@ func (c *Client) transferWorkerLimit(upload, media bool) int {
 	return workers
 }
 
-func transferConnectionCount(workers int) int {
+func transferConnectionCount(workers int, bot, download bool) int {
+	if bot && !download {
+		return min(workers, 6)
+	}
 	if workers > 64 {
 		return min(workers, 24)
 	}

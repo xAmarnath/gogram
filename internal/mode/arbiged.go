@@ -8,8 +8,8 @@ import (
 
 	"io"
 
-	"github.com/xAmarnath/gogram/internal/encoding/tl"
-	"github.com/xAmarnath/gogram/internal/utils"
+	"github.com/xAmarnath/gogram/v2/internal/encoding/tl"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 type abridged struct {
@@ -46,9 +46,8 @@ func (m *abridged) WriteMsg(msg []byte) error {
 	if msgLength < int(magicValueSizeMoreThanSingleByte) {
 		header = 1
 	}
-	buffer := utils.AcquireBuffer(header + len(msg))
-	defer buffer.Release()
-	bsize := buffer.Data[:header]
+	var prefix [4]byte
+	bsize := prefix[:header]
 	if msgLength < int(magicValueSizeMoreThanSingleByte) {
 		bsize[0] = byte(msgLength)
 		bsize = bsize[:1]
@@ -56,8 +55,7 @@ func (m *abridged) WriteMsg(msg []byte) error {
 		binary.LittleEndian.PutUint32(bsize, uint32(msgLength)<<8|magicValueSizeMoreThanSingleByte)
 	}
 
-	copy(buffer.Data[header:], msg)
-	return writeFrame(m.conn, buffer.Data)
+	return writeFrame(m.conn, bsize, msg)
 }
 
 func (m *abridged) ReadMsg(buffer ...*utils.ByteBuffer) ([]byte, error) {

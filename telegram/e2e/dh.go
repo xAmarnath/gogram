@@ -8,7 +8,7 @@ import (
 	"errors"
 	"math/big"
 
-	ige "github.com/xAmarnath/gogram/internal/aes_ige"
+	ige "github.com/xAmarnath/gogram/v2/internal/aes_ige"
 )
 
 const KeySize = 256

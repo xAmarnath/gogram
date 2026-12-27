@@ -5,7 +5,7 @@ package telegram
 import (
 	"context"
 	"fmt"
-	tl "github.com/xAmarnath/gogram/internal/encoding/tl"
+	tl "github.com/xAmarnath/gogram/v2/internal/encoding/tl"
 	"reflect"
 )
 

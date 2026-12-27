@@ -11,12 +11,12 @@ import (
 	"path/filepath"
 	"reflect"
 
-	"github.com/xAmarnath/gogram/internal/encoding/tl"
-	"github.com/xAmarnath/gogram/internal/mtproto/messages"
-	"github.com/xAmarnath/gogram/internal/mtproto/objects"
-	"github.com/xAmarnath/gogram/internal/session"
-	"github.com/xAmarnath/gogram/internal/transport"
-	"github.com/xAmarnath/gogram/internal/utils"
+	"github.com/xAmarnath/gogram/v2/internal/encoding/tl"
+	"github.com/xAmarnath/gogram/v2/internal/mtproto/messages"
+	"github.com/xAmarnath/gogram/v2/internal/mtproto/objects"
+	"github.com/xAmarnath/gogram/v2/internal/session"
+	"github.com/xAmarnath/gogram/v2/internal/transport"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 // requestPacket preserves an uncertain RPC's identity for server deduplication.
@@ -43,9 +43,13 @@ func (m *MTProto) sendPacketDirect(ctx context.Context, request tl.Object, msgID
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}
-	msg, err := tl.Marshal(request)
-	if err != nil {
-		return nil, 0, fmt.Errorf("marshaling request: %w", err)
+	var msg []byte
+	if packet == nil || packet.message == nil {
+		var err error
+		msg, err = tl.Marshal(request, nil)
+		if err != nil {
+			return nil, 0, fmt.Errorf("marshaling request: %w", err)
+		}
 	}
 	locked := msgID == 0
 	if locked {

@@ -21,8 +21,8 @@ import (
 	"sync"
 	"time"
 
-	mtproto "github.com/xAmarnath/gogram"
-	"github.com/xAmarnath/gogram/internal/utils"
+	mtproto "github.com/xAmarnath/gogram/v2"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 type mimeTypeManager struct {

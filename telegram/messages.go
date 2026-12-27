@@ -9,7 +9,7 @@ import (
 
 	"errors"
 
-	"github.com/xAmarnath/gogram"
+	"github.com/xAmarnath/gogram/v2"
 )
 
 type SendOptions struct {

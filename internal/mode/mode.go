@@ -4,8 +4,9 @@ package mode
 
 import (
 	"fmt"
-	"github.com/xAmarnath/gogram/internal/utils"
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 	"io"
+	"net"
 )
 
 // Mode is an interface that defines how the connection sides determine the size of transmitted messages.
@@ -87,9 +88,35 @@ func readStorage(size int, buffers ...*utils.ByteBuffer) []byte {
 	return buffers[0].Resize(size)
 }
 
-func writeFrame(w io.Writer, b []byte) error {
-	n, err := w.Write(b)
-	if err == nil && n != len(b) {
+func writeFrame(writer io.Writer, chunks ...[]byte) error {
+	if len(chunks) == 1 {
+		written, err := writer.Write(chunks[0])
+		if err == nil && written != len(chunks[0]) {
+			return io.ErrShortWrite
+		}
+		return err
+	}
+	size := 0
+	for _, chunk := range chunks {
+		size += len(chunk)
+	}
+	if scatter, ok := writer.(interface {
+		WriteBuffers(net.Buffers) (int64, error)
+	}); ok {
+		written, err := scatter.WriteBuffers(net.Buffers(chunks))
+		if err == nil && written != int64(size) {
+			return io.ErrShortWrite
+		}
+		return err
+	}
+	buffer := utils.AcquireBuffer(size)
+	defer buffer.Release()
+	offset := 0
+	for _, chunk := range chunks {
+		offset += copy(buffer.Data[offset:], chunk)
+	}
+	written, err := writer.Write(buffer.Data)
+	if err == nil && written != size {
 		return io.ErrShortWrite
 	}
 	return err

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/xAmarnath/gogram/internal/encoding/tl"
+	"github.com/xAmarnath/gogram/v2/internal/encoding/tl"
 )
 
 // TLObject is a Telegram request or value that can be encoded in TL.
