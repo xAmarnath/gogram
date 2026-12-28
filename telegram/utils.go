@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"net/http"
 	"net/url"
@@ -41,19 +42,20 @@ type mimeTypeManager struct {
 const maxMimeMatchCacheEntries = 1024
 
 func (m *mimeTypeManager) storeMimeMatch(url, mime string) {
-	if _, loaded := m.mimeMatchCache.LoadOrStore(url, mime); loaded {
+	m.mimeMatchCacheMu.Lock()
+	defer m.mimeMatchCacheMu.Unlock()
+	if _, loaded := m.mimeMatchCache.Load(url); loaded {
 		return
 	}
-	m.mimeMatchCacheMu.Lock()
-	m.mimeMatchCount++
-	if m.mimeMatchCount > maxMimeMatchCacheEntries {
+	if m.mimeMatchCount >= maxMimeMatchCacheEntries {
 		m.mimeMatchCache.Range(func(k, _ any) bool {
 			m.mimeMatchCache.Delete(k)
+			m.mimeMatchCount--
 			return false
 		})
-		m.mimeMatchCount = 1
 	}
-	m.mimeMatchCacheMu.Unlock()
+	m.mimeMatchCache.Store(url, mime)
+	m.mimeMatchCount++
 }
 
 func (m *mimeTypeManager) addMime(ext, mime string) {
@@ -93,10 +95,11 @@ func (m *mimeTypeManager) match(filePath string) string {
 	defer file.Close()
 
 	buffer := make([]byte, 512)
-	if _, err = file.Read(buffer); err != nil {
+	n, err := file.Read(buffer)
+	if err != nil && err != io.EOF {
 		return ""
 	}
-	return http.DetectContentType(buffer)
+	return http.DetectContentType(buffer[:n])
 }
 
 func remoteMimeLookup(rawURL string) string {
