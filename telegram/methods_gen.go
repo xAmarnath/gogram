@@ -175,6 +175,7 @@ func (*AccountConfirmBotConnectionParams) CRC() uint32 {
 	return 0x67ed1f68
 }
 
+// Confirm the connection of a business bot to the current account.
 func (c *Client) AccountConfirmBotConnection(botID InputUser) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &AccountConfirmBotConnectionParams{BotID: botID})
 	if err != nil {
@@ -232,6 +233,58 @@ func (c *Client) AccountConfirmPhone(phoneCodeHash, phoneCode string) (bool, err
 	resp, ok := responseData.(bool)
 	if !ok {
 		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type AccountConfirmSimBindParams struct {
+	PhoneCodeHash string
+	PhoneCode     string
+	Sim           *InputSimInfo `tl:"flag:0"`
+}
+
+func (*AccountConfirmSimBindParams) CRC() uint32 {
+	return 0x6dbb3e3e
+}
+
+func (*AccountConfirmSimBindParams) FlagIndex() int {
+	return 0
+}
+
+func (c *Client) AccountConfirmSimBind(phoneCodeHash, phoneCode string, sim *InputSimInfo) (Updates, error) {
+	responseData, err := c.MakeRequest(context.Background(), &AccountConfirmSimBindParams{
+		PhoneCode:     phoneCode,
+		PhoneCodeHash: phoneCodeHash,
+		Sim:           sim,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending AccountConfirmSimBind: %w", err)
+	}
+
+	resp, ok := responseData.(Updates)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type AccountConfirmSimBindOutboundParams struct {
+	Token string
+}
+
+func (*AccountConfirmSimBindOutboundParams) CRC() uint32 {
+	return 0xf5e5a683
+}
+
+func (c *Client) AccountConfirmSimBindOutbound(token string) (Updates, error) {
+	responseData, err := c.MakeRequest(context.Background(), &AccountConfirmSimBindOutboundParams{Token: token})
+	if err != nil {
+		return nil, fmt.Errorf("sending AccountConfirmSimBindOutbound: %w", err)
+	}
+
+	resp, ok := responseData.(Updates)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
 	}
 	return resp, nil
 }
@@ -434,6 +487,7 @@ func (*AccountDeleteWebBrowserSettingsExceptionsParams) CRC() uint32 {
 	return 0x86a0765d
 }
 
+// Remove all in-app browser website exceptions.
 func (c *Client) AccountDeleteWebBrowserSettingsExceptions() (AccountWebBrowserSettings, error) {
 	responseData, err := c.MakeRequest(context.Background(), &AccountDeleteWebBrowserSettingsExceptionsParams{})
 	if err != nil {
@@ -1245,6 +1299,25 @@ func (c *Client) AccountGetSecureValue(types []SecureValueType) ([]*SecureValue,
 	return resp, nil
 }
 
+type AccountGetSimBindStateParams struct{}
+
+func (*AccountGetSimBindStateParams) CRC() uint32 {
+	return 0x4e8a6aad
+}
+
+func (c *Client) AccountGetSimBindState() (Updates, error) {
+	responseData, err := c.MakeRequest(context.Background(), &AccountGetSimBindStateParams{})
+	if err != nil {
+		return nil, fmt.Errorf("sending AccountGetSimBindState: %w", err)
+	}
+
+	resp, ok := responseData.(Updates)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
 type AccountGetThemeParams struct {
 	Format string
 	Theme  InputTheme
@@ -1423,6 +1496,7 @@ func (*AccountGetWebBrowserSettingsParams) CRC() uint32 {
 	return 0x56655768
 }
 
+// Get the in-app browser settings of the current account.
 func (c *Client) AccountGetWebBrowserSettings(hash int64) (AccountWebBrowserSettings, error) {
 	responseData, err := c.MakeRequest(context.Background(), &AccountGetWebBrowserSettingsParams{Hash: hash})
 	if err != nil {
@@ -1699,6 +1773,99 @@ func (c *Client) AccountReportProfilePhoto(peer InputPeer, photoID InputPhoto, r
 	resp, ok := responseData.(bool)
 	if !ok {
 		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type AccountReportSimBindDiagnosticsParams struct {
+	Events []*InputSimBindDiagnosticEvent
+}
+
+func (*AccountReportSimBindDiagnosticsParams) CRC() uint32 {
+	return 0x12573e2
+}
+
+// Report diagnostic events related to SIM binding
+func (c *Client) AccountReportSimBindDiagnostics(events []*InputSimBindDiagnosticEvent) (Updates, error) {
+	responseData, err := c.MakeRequest(context.Background(), &AccountReportSimBindDiagnosticsParams{Events: events})
+	if err != nil {
+		return nil, fmt.Errorf("sending AccountReportSimBindDiagnostics: %w", err)
+	}
+
+	resp, ok := responseData.(Updates)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type AccountReportSimStateParams struct {
+	SimPresent bool          `tl:"flag:0,encoded_in_bitflags"`
+	SimChanged bool          `tl:"flag:1,encoded_in_bitflags"`
+	Sim        *InputSimInfo `tl:"flag:2"`
+}
+
+func (*AccountReportSimStateParams) CRC() uint32 {
+	return 0x3e968b8
+}
+
+func (*AccountReportSimStateParams) FlagIndex() int {
+	return 0
+}
+
+func (c *Client) AccountReportSimState(simPresent, simChanged bool, sim *InputSimInfo) (Updates, error) {
+	responseData, err := c.MakeRequest(context.Background(), &AccountReportSimStateParams{
+		Sim:        sim,
+		SimChanged: simChanged,
+		SimPresent: simPresent,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending AccountReportSimState: %w", err)
+	}
+
+	resp, ok := responseData.(Updates)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type AccountRequestSimBindParams struct {
+	Settings *CodeSettings
+}
+
+func (*AccountRequestSimBindParams) CRC() uint32 {
+	return 0x8fc93f87
+}
+
+func (c *Client) AccountRequestSimBind(settings *CodeSettings) (AuthSentCode, error) {
+	responseData, err := c.MakeRequest(context.Background(), &AccountRequestSimBindParams{Settings: settings})
+	if err != nil {
+		return nil, fmt.Errorf("sending AccountRequestSimBind: %w", err)
+	}
+
+	resp, ok := responseData.(AuthSentCode)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type AccountRequestSimBindOutboundParams struct{}
+
+func (*AccountRequestSimBindOutboundParams) CRC() uint32 {
+	return 0xe4c9dede
+}
+
+func (c *Client) AccountRequestSimBindOutbound() (*AccountSimBindChallenge, error) {
+	responseData, err := c.MakeRequest(context.Background(), &AccountRequestSimBindOutboundParams{})
+	if err != nil {
+		return nil, fmt.Errorf("sending AccountRequestSimBindOutbound: %w", err)
+	}
+
+	resp, ok := responseData.(*AccountSimBindChallenge)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
 	}
 	return resp, nil
 }
@@ -2480,6 +2647,7 @@ func (*AccountToggleWebBrowserSettingsExceptionParams) FlagIndex() int {
 	return 0
 }
 
+// Add, change or remove an in-app browser website exception.
 func (c *Client) AccountToggleWebBrowserSettingsException(delete bool, openExternalBrowser bool, url string) (Updates, error) {
 	responseData, err := c.MakeRequest(context.Background(), &AccountToggleWebBrowserSettingsExceptionParams{
 		Delete:              delete,
@@ -2987,6 +3155,7 @@ func (*AccountUpdateWebBrowserSettingsParams) FlagIndex() int {
 	return 0
 }
 
+// Change the in-app browser settings of the current account.
 func (c *Client) AccountUpdateWebBrowserSettings(openExternalBrowser, displayCloseButton bool) (AccountWebBrowserSettings, error) {
 	responseData, err := c.MakeRequest(context.Background(), &AccountUpdateWebBrowserSettingsParams{
 		DisplayCloseButton:  displayCloseButton,
@@ -3318,6 +3487,7 @@ func (*AicomposeSetChatStyleParams) FlagIndex() int {
 	return 0
 }
 
+// Set or remove the AI style automatically applied to messages sent to a chat
 func (c *Client) AicomposeSetChatStyle(peer InputPeer, style *InputAiComposeStyle) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &AicomposeSetChatStyleParams{
 		Peer:  peer,
@@ -3451,6 +3621,7 @@ func (*AuthCancelWebTokenAuthorizationParams) CRC() uint32 {
 	return 0x490dada1
 }
 
+// Dismiss a web token without using it to log in, see web token login for more info.
 func (c *Client) AuthCancelWebTokenAuthorization(webAuthToken string) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &AuthCancelWebTokenAuthorizationParams{WebAuthToken: webAuthToken})
 	if err != nil {
@@ -3616,6 +3787,7 @@ func (*AuthFinishFirebasePnvLoginParams) CRC() uint32 {
 	return 0x2c85094c
 }
 
+// Complete login via Firebase Phone Number Verification
 func (c *Client) AuthFinishFirebasePnvLogin(googleToken string) (AuthAuthorization, error) {
 	responseData, err := c.MakeRequest(context.Background(), &AuthFinishFirebasePnvLoginParams{GoogleToken: googleToken})
 	if err != nil {
@@ -3675,6 +3847,7 @@ func (*AuthFirebasePnvSignUpParams) FlagIndex() int {
 	return 0
 }
 
+// Create an account for a phone number verified using auth.finishFirebasePnvLogin
 func (c *Client) AuthFirebasePnvSignUp(noJoinedNotifications bool, firstName, lastName string) (AuthAuthorization, error) {
 	responseData, err := c.MakeRequest(context.Background(), &AuthFirebasePnvSignUpParams{
 		FirstName:             firstName,
@@ -3812,6 +3985,7 @@ func (*AuthInitFirebasePnvLoginParams) FlagIndex() int {
 	return 0
 }
 
+// Initialize login via Firebase Phone Number Verification
 func (c *Client) AuthInitFirebasePnvLogin(exceptIds []int64, apiID int32, apiHash string) (*AuthFirebasePnvIntent, error) {
 	responseData, err := c.MakeRequest(context.Background(), &AuthInitFirebasePnvLoginParams{
 		APIHash:   apiHash,
@@ -4192,6 +4366,7 @@ func (*BotsAddUsernameParams) CRC() uint32 {
 	return 0x3501c08a
 }
 
+// Add an additional username to an owned bot.
 func (c *Client) BotsAddUsername(bot InputUser, username string) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &BotsAddUsernameParams{
 		Bot:      bot,
@@ -4319,7 +4494,7 @@ func (*BotsCheckUsernameParams) FlagIndex() int {
 	return 0
 }
 
-// Check whether a username is available and valid for use when creating a managed bot.
+// Check whether a username is available and valid for use when creating a managed bot or when adding an additional username to a bot.
 func (c *Client) BotsCheckUsername(additional bool, username string) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &BotsCheckUsernameParams{
 		Additional: additional,
@@ -4456,6 +4631,62 @@ func (c *Client) BotsEditPreviewMedia(bot InputUser, langCode string, media, new
 	resp, ok := responseData.(*BotPreviewMedia)
 	if !ok {
 		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type BotsEditProfileWidgetChatDataParams struct {
+	UserID   InputUser
+	ChatData string
+}
+
+func (*BotsEditProfileWidgetChatDataParams) CRC() uint32 {
+	return 0xfcc22359
+}
+
+// Change the chat data of the profile widget of the current bot for a specific user.
+func (c *Client) BotsEditProfileWidgetChatData(userID InputUser, chatData string) (bool, error) {
+	responseData, err := c.MakeRequest(context.Background(), &BotsEditProfileWidgetChatDataParams{
+		ChatData: chatData,
+		UserID:   userID,
+	})
+	if err != nil {
+		return false, fmt.Errorf("sending BotsEditProfileWidgetChatData: %w", err)
+	}
+
+	resp, ok := responseData.(bool)
+	if !ok {
+		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type BotsEditProfileWidgetDataParams struct {
+	CacheTime  int32 `tl:"flag:0"`
+	PublicData string
+}
+
+func (*BotsEditProfileWidgetDataParams) CRC() uint32 {
+	return 0x35ff9572
+}
+
+func (*BotsEditProfileWidgetDataParams) FlagIndex() int {
+	return 0
+}
+
+// Change the public data of the profile widget of the current bot.
+func (c *Client) BotsEditProfileWidgetData(cacheTime int32, publicData string) (bool, error) {
+	responseData, err := c.MakeRequest(context.Background(), &BotsEditProfileWidgetDataParams{
+		CacheTime:  cacheTime,
+		PublicData: publicData,
+	})
+	if err != nil {
+		return false, fmt.Errorf("sending BotsEditProfileWidgetData: %w", err)
+	}
+
+	resp, ok := responseData.(bool)
+	if !ok {
+		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
 	}
 	return resp, nil
 }
@@ -4702,6 +4933,60 @@ func (c *Client) BotsGetPreviewMedias(bot InputUser) ([]*BotPreviewMedia, error)
 	return resp, nil
 }
 
+type BotsGetProfileWidgetPublicDataParams struct {
+	Bot  InputUser
+	Hash int64
+}
+
+func (*BotsGetProfileWidgetPublicDataParams) CRC() uint32 {
+	return 0x72a0d773
+}
+
+// Fetch the current public data of the profile widget of a bot.
+func (c *Client) BotsGetProfileWidgetPublicData(bot InputUser, hash int64) (MessagesWidgetPublicData, error) {
+	responseData, err := c.MakeRequest(context.Background(), &BotsGetProfileWidgetPublicDataParams{
+		Bot:  bot,
+		Hash: hash,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending BotsGetProfileWidgetPublicData: %w", err)
+	}
+
+	resp, ok := responseData.(MessagesWidgetPublicData)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type BotsGetProfileWidgetQueryAnswerParams struct {
+	Bot       InputUser
+	QueryType WidgetQueryType
+	Data      []byte
+}
+
+func (*BotsGetProfileWidgetQueryAnswerParams) CRC() uint32 {
+	return 0x85748074
+}
+
+// Send a query from the profile widget of a bot, and get the answer of the bot
+func (c *Client) BotsGetProfileWidgetQueryAnswer(bot InputUser, queryType WidgetQueryType, data []byte) (*MessagesBotWidgetQueryAnswer, error) {
+	responseData, err := c.MakeRequest(context.Background(), &BotsGetProfileWidgetQueryAnswerParams{
+		Bot:       bot,
+		Data:      data,
+		QueryType: queryType,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending BotsGetProfileWidgetQueryAnswer: %w", err)
+	}
+
+	resp, ok := responseData.(*MessagesBotWidgetQueryAnswer)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
 type BotsGetRequestedWebViewButtonParams struct {
 	Bot         InputUser
 	WebappReqID string
@@ -4765,6 +5050,7 @@ func (*BotsRemoveUsernameParams) CRC() uint32 {
 	return 0xc704147d
 }
 
+// Remove the additional username of an owned bot.
 func (c *Client) BotsRemoveUsername(bot InputUser, username string) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &BotsRemoveUsernameParams{
 		Bot:      bot,
@@ -5041,6 +5327,59 @@ func (c *Client) BotsSetBotMenuButton(userID InputUser, button BotMenuButton) (b
 	return resp, nil
 }
 
+type BotsSetBotSettingsParams struct {
+	Bot                          InputUser `tl:"flag:0"`
+	InlineMode                   bool      `tl:"flag:1"`
+	InlinePlaceholder            string    `tl:"flag:2"`
+	InlineGeo                    bool      `tl:"flag:3"`
+	InlineFeedback               int32     `tl:"flag:4"`
+	Nochats                      bool      `tl:"flag:5"`
+	ChatHistory                  bool      `tl:"flag:6"`
+	Business                     bool      `tl:"flag:7"`
+	CanManageBots                bool      `tl:"flag:8"`
+	Guestchat                    bool      `tl:"flag:9"`
+	Guard                        bool      `tl:"flag:10"`
+	ForumView                    bool      `tl:"flag:11"`
+	ForumCanManageTopics         bool      `tl:"flag:12"`
+	ForumSidebar                 bool      `tl:"flag:13"`
+	BotToBotCommunicationMode    bool      `tl:"flag:14"`
+	CallbackMode                 string    `tl:"flag:15"`
+	InlineModeSet                bool      `tl:"flag:1,encoded_in_bitflags"`  // Include InlineMode even when false; leave unset to omit a false value.
+	InlineGeoSet                 bool      `tl:"flag:3,encoded_in_bitflags"`  // Include InlineGeo even when false; leave unset to omit a false value.
+	NochatsSet                   bool      `tl:"flag:5,encoded_in_bitflags"`  // Include Nochats even when false; leave unset to omit a false value.
+	ChatHistorySet               bool      `tl:"flag:6,encoded_in_bitflags"`  // Include ChatHistory even when false; leave unset to omit a false value.
+	BusinessSet                  bool      `tl:"flag:7,encoded_in_bitflags"`  // Include Business even when false; leave unset to omit a false value.
+	CanManageBotsSet             bool      `tl:"flag:8,encoded_in_bitflags"`  // Include CanManageBots even when false; leave unset to omit a false value.
+	GuestchatSet                 bool      `tl:"flag:9,encoded_in_bitflags"`  // Include Guestchat even when false; leave unset to omit a false value.
+	GuardSet                     bool      `tl:"flag:10,encoded_in_bitflags"` // Include Guard even when false; leave unset to omit a false value.
+	ForumViewSet                 bool      `tl:"flag:11,encoded_in_bitflags"` // Include ForumView even when false; leave unset to omit a false value.
+	ForumCanManageTopicsSet      bool      `tl:"flag:12,encoded_in_bitflags"` // Include ForumCanManageTopics even when false; leave unset to omit a false value.
+	ForumSidebarSet              bool      `tl:"flag:13,encoded_in_bitflags"` // Include ForumSidebar even when false; leave unset to omit a false value.
+	BotToBotCommunicationModeSet bool      `tl:"flag:14,encoded_in_bitflags"` // Include BotToBotCommunicationMode even when false; leave unset to omit a false value.
+}
+
+func (*BotsSetBotSettingsParams) CRC() uint32 {
+	return 0x7cc0c0ca
+}
+
+func (*BotsSetBotSettingsParams) FlagIndex() int {
+	return 0
+}
+
+// Change the settings of a bot.
+func (c *Client) BotsSetBotSettings(params *BotsSetBotSettingsParams) (User, error) {
+	responseData, err := c.MakeRequest(context.Background(), params)
+	if err != nil {
+		return nil, fmt.Errorf("sending BotsSetBotSettings: %w", err)
+	}
+
+	resp, ok := responseData.(User)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
 type BotsSetCustomVerificationParams struct {
 	Enabled           bool      `tl:"flag:1,encoded_in_bitflags"`
 	Bot               InputUser `tl:"flag:0"`
@@ -5084,6 +5423,7 @@ func (*BotsSetJoinChatResultsParams) CRC() uint32 {
 	return 0xe71a4810
 }
 
+// Decide on a join request as a guard bot.
 func (c *Client) BotsSetJoinChatResults(queryID int64, result JoinChatBotResult) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &BotsSetJoinChatResultsParams{
 		QueryID: queryID,
@@ -5501,6 +5841,32 @@ func (c *Client) ChannelsEditBanned(channel InputChannel, participant InputPeer,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("sending ChannelsEditBanned: %w", err)
+	}
+
+	resp, ok := responseData.(Updates)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type ChannelsEditChannelNewsParams struct {
+	Channel InputChannel
+	News    bool
+}
+
+func (*ChannelsEditChannelNewsParams) CRC() uint32 {
+	return 0xd704f985
+}
+
+// Move a joined channel from the chat list to the chronological feed or vice versa
+func (c *Client) ChannelsEditChannelNews(channel InputChannel, news bool) (Updates, error) {
+	responseData, err := c.MakeRequest(context.Background(), &ChannelsEditChannelNewsParams{
+		Channel: channel,
+		News:    news,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending ChannelsEditChannelNews: %w", err)
 	}
 
 	resp, ok := responseData.(Updates)
@@ -5991,16 +6357,24 @@ func (c *Client) ChannelsInviteToChannel(channel InputChannel, users []InputUser
 }
 
 type ChannelsJoinChannelParams struct {
+	ForNews bool `tl:"flag:0,encoded_in_bitflags"`
 	Channel InputChannel
 }
 
 func (*ChannelsJoinChannelParams) CRC() uint32 {
-	return 0x7f6a1e22
+	return 0x416cb50c
+}
+
+func (*ChannelsJoinChannelParams) FlagIndex() int {
+	return 0
 }
 
 // Join a channel/supergroup
-func (c *Client) ChannelsJoinChannel(channel InputChannel) (MessagesChatInviteJoinResult, error) {
-	responseData, err := c.MakeRequest(context.Background(), &ChannelsJoinChannelParams{Channel: channel})
+func (c *Client) ChannelsJoinChannel(forNews bool, channel InputChannel) (MessagesChatInviteJoinResult, error) {
+	responseData, err := c.MakeRequest(context.Background(), &ChannelsJoinChannelParams{
+		Channel: channel,
+		ForNews: forNews,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("sending ChannelsJoinChannel: %w", err)
 	}
@@ -7069,6 +7443,7 @@ func (*CommunitiesCreateParams) FlagIndex() int {
 	return 0
 }
 
+// Create a new community.
 func (c *Client) CommunitiesCreate(hidden bool, title, about string, peer InputPeer) (Updates, error) {
 	responseData, err := c.MakeRequest(context.Background(), &CommunitiesCreateParams{
 		About:  about,
@@ -7093,6 +7468,7 @@ func (*CommunitiesGetJoinedCommunitiesParams) CRC() uint32 {
 	return 0xa663e830
 }
 
+// Get all communities the current user is a member of.
 func (c *Client) CommunitiesGetJoinedCommunities() (MessagesChats, error) {
 	responseData, err := c.MakeRequest(context.Background(), &CommunitiesGetJoinedCommunitiesParams{})
 	if err != nil {
@@ -7115,6 +7491,7 @@ func (*CommunitiesGetParticipantJoinedChatsParams) CRC() uint32 {
 	return 0xf87eabab
 }
 
+// Get the chats of a community owned or joined by a specific member, used to show which chats will be affected before banning them.
 func (c *Client) CommunitiesGetParticipantJoinedChats(community InputChannel, participant InputPeer) (*CommunitiesParticipantJoinedChats, error) {
 	responseData, err := c.MakeRequest(context.Background(), &CommunitiesGetParticipantJoinedChatsParams{
 		Community:   community,
@@ -7141,6 +7518,7 @@ func (*CommunitiesGetPeerLinkRequestsParams) CRC() uint32 {
 	return 0x93773344
 }
 
+// Get pending requests to add chats to a community.
 func (c *Client) CommunitiesGetPeerLinkRequests(community InputChannel, offset string, limit int32) (*CommunitiesPeerLinkRequests, error) {
 	responseData, err := c.MakeRequest(context.Background(), &CommunitiesGetPeerLinkRequestsParams{
 		Community: community,
@@ -7171,6 +7549,7 @@ func (*CommunitiesToggleAllPeerLinkRequestApprovalParams) FlagIndex() int {
 	return 0
 }
 
+// Approve or decline all pending requests to add chats to a community.
 func (c *Client) CommunitiesToggleAllPeerLinkRequestApproval(reject bool, community InputChannel) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &CommunitiesToggleAllPeerLinkRequestApprovalParams{
 		Community: community,
@@ -7200,6 +7579,7 @@ func (*CommunitiesToggleCommunityCollapsedInDialogsParams) FlagIndex() int {
 	return 0
 }
 
+// Choose whether all chats of a community should be collapsed into a single row of the chat list.
 func (c *Client) CommunitiesToggleCommunityCollapsedInDialogs(collapsed bool, community InputChannel) (Updates, error) {
 	responseData, err := c.MakeRequest(context.Background(), &CommunitiesToggleCommunityCollapsedInDialogsParams{
 		Collapsed: collapsed,
@@ -7230,6 +7610,7 @@ func (*CommunitiesToggleParticipantBannedParams) FlagIndex() int {
 	return 0
 }
 
+// Ban or unban a member from a community and from all of its chats.
 func (c *Client) CommunitiesToggleParticipantBanned(unban bool, community InputChannel, participant InputPeer) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &CommunitiesToggleParticipantBannedParams{
 		Community:   community,
@@ -7263,6 +7644,7 @@ func (*CommunitiesTogglePeerLinkParams) FlagIndex() int {
 	return 0
 }
 
+// Add a chat to a community, or remove it. Exactly one of the `visible`, `hidden` and `deleted` flags must be set.
 func (c *Client) CommunitiesTogglePeerLink(params *CommunitiesTogglePeerLinkParams) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), params)
 	if err != nil {
@@ -7290,6 +7672,7 @@ func (*CommunitiesTogglePeerLinkRequestApprovalParams) FlagIndex() int {
 	return 0
 }
 
+// Approve or decline a request to add a chat to a community.
 func (c *Client) CommunitiesTogglePeerLinkRequestApproval(reject bool, community InputChannel, peer InputPeer) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &CommunitiesTogglePeerLinkRequestApprovalParams{
 		Community: community,
@@ -7523,6 +7906,7 @@ func (*ContactsExportNoPaidMessagesTokenParams) FlagIndex() int {
 	return 0
 }
 
+// Generate a free message link, that lets the users who open it write to us without paying for messages.
 func (c *Client) ContactsExportNoPaidMessagesToken(revoke, temporary bool) (*ExportedNoPaidMessagesToken, error) {
 	responseData, err := c.MakeRequest(context.Background(), &ContactsExportNoPaidMessagesTokenParams{
 		Revoke:    revoke,
@@ -7820,6 +8204,7 @@ func (*ContactsImportNoPaidMessagesTokenParams) CRC() uint32 {
 	return 0x35a7c6ca
 }
 
+// Use the token of a free message link, to write to the user who generated it without paying for messages.
 func (c *Client) ContactsImportNoPaidMessagesToken(userID InputUser, token string) (User, error) {
 	responseData, err := c.MakeRequest(context.Background(), &ContactsImportNoPaidMessagesTokenParams{
 		Token:  token,
@@ -8086,6 +8471,7 @@ func (*EphemeralDeleteAllWelcomeMessagesParams) CRC() uint32 {
 	return 0x734f9721
 }
 
+// Delete all welcome messages of a chat.
 func (c *Client) EphemeralDeleteAllWelcomeMessages(peer InputPeer) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &EphemeralDeleteAllWelcomeMessagesParams{Peer: peer})
 	if err != nil {
@@ -8113,6 +8499,7 @@ func (*EphemeralDeleteMessageParams) FlagIndex() int {
 	return 0
 }
 
+// Delete an ephemeral message.
 func (c *Client) EphemeralDeleteMessage(peer InputPeer, receiverID InputUser, id int32) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &EphemeralDeleteMessageParams{
 		ID:         id,
@@ -8139,6 +8526,7 @@ func (*EphemeralDeleteWelcomeMessageParams) CRC() uint32 {
 	return 0xe882a9e1
 }
 
+// Delete a welcome message.
 func (c *Client) EphemeralDeleteWelcomeMessage(peer InputPeer, id int32) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &EphemeralDeleteWelcomeMessageParams{
 		ID:   id,
@@ -8176,6 +8564,7 @@ func (*EphemeralEditMessageParams) FlagIndex() int {
 	return 0
 }
 
+// Edit an ephemeral message sent by the current bot, or a welcome message.
 func (c *Client) EphemeralEditMessage(params *EphemeralEditMessageParams) (Updates, error) {
 	responseData, err := c.MakeRequest(context.Background(), params)
 	if err != nil {
@@ -8203,6 +8592,7 @@ func (*EphemeralGetCallbackAnswerParams) FlagIndex() int {
 	return 0
 }
 
+// Press a callback button attached to an ephemeral message.
 func (c *Client) EphemeralGetCallbackAnswer(peer InputPeer, id int32, data []byte) (*MessagesBotCallbackAnswer, error) {
 	responseData, err := c.MakeRequest(context.Background(), &EphemeralGetCallbackAnswerParams{
 		Data: data,
@@ -8229,6 +8619,7 @@ func (*EphemeralGetWelcomeMessagesParams) CRC() uint32 {
 	return 0xdb9ac18d
 }
 
+// Get the welcome messages of a chat.
 func (c *Client) EphemeralGetWelcomeMessages(peer InputPeer, hash int64) (EphemeralWelcomeMessages, error) {
 	responseData, err := c.MakeRequest(context.Background(), &EphemeralGetWelcomeMessagesParams{
 		Hash: hash,
@@ -8256,6 +8647,7 @@ func (*EphemeralReportMessageParams) CRC() uint32 {
 	return 0x8704f2bf
 }
 
+// Report a received ephemeral message to the moderators.
 func (c *Client) EphemeralReportMessage(peer InputPeer, id int32, option []byte, message string) (ReportResult, error) {
 	responseData, err := c.MakeRequest(context.Background(), &EphemeralReportMessageParams{
 		ID:      id,
@@ -8299,6 +8691,7 @@ func (*EphemeralSendMessageParams) FlagIndex() int {
 	return 0
 }
 
+// Send an ephemeral message, or add a welcome message.
 func (c *Client) EphemeralSendMessage(params *EphemeralSendMessageParams) (Updates, error) {
 	responseData, err := c.MakeRequest(context.Background(), params)
 	if err != nil {
@@ -8306,6 +8699,398 @@ func (c *Client) EphemeralSendMessage(params *EphemeralSendMessageParams) (Updat
 	}
 
 	resp, ok := responseData.(Updates)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedDislikePostParams struct {
+	Peer  InputPeer
+	MsgID int32
+}
+
+func (*FeedDislikePostParams) CRC() uint32 {
+	return 0x4d70175c
+}
+
+// Mark a recommended post as not interesting
+func (c *Client) FeedDislikePost(peer InputPeer, msgID int32) (bool, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedDislikePostParams{
+		MsgID: msgID,
+		Peer:  peer,
+	})
+	if err != nil {
+		return false, fmt.Errorf("sending FeedDislikePost: %w", err)
+	}
+
+	resp, ok := responseData.(bool)
+	if !ok {
+		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedGetFeedParams struct {
+	OffsetToMaxRead bool `tl:"flag:3,encoded_in_bitflags"`
+	FilterID        int32
+	Settings        *FeedSourcesSettings `tl:"flag:4"`
+	OffsetPosition  *FeedPosition        `tl:"flag:0"`
+	AddOffset       int32
+	Limit           int32
+	MaxPosition     *FeedPosition `tl:"flag:1"`
+	MinPosition     *FeedPosition `tl:"flag:2"`
+	Hash            int64
+}
+
+func (*FeedGetFeedParams) CRC() uint32 {
+	return 0x9be28f71
+}
+
+func (*FeedGetFeedParams) FlagIndex() int {
+	return 0
+}
+
+// Fetch the posts of the channels followed by the user in reverse chronological order
+func (c *Client) FeedGetFeed(params *FeedGetFeedParams) (FeedFeedMessages, error) {
+	responseData, err := c.MakeRequest(context.Background(), params)
+	if err != nil {
+		return nil, fmt.Errorf("sending FeedGetFeed: %w", err)
+	}
+
+	resp, ok := responseData.(FeedFeedMessages)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedGetForYouParams struct {
+	Refresh bool   `tl:"flag:1,encoded_in_bitflags"`
+	Query   string `tl:"flag:0"`
+	Limit   int32
+}
+
+func (*FeedGetForYouParams) CRC() uint32 {
+	return 0x33b8e5eb
+}
+
+func (*FeedGetForYouParams) FlagIndex() int {
+	return 0
+}
+
+// Fetch or search posts recommended to the user
+func (c *Client) FeedGetForYou(refresh bool, query string, limit int32) (*FeedForYouFeed, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedGetForYouParams{
+		Limit:   limit,
+		Query:   query,
+		Refresh: refresh,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending FeedGetForYou: %w", err)
+	}
+
+	resp, ok := responseData.(*FeedForYouFeed)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedGetHiddenChannelsParams struct {
+	Query  string `tl:"flag:0"`
+	Offset string
+	Limit  int32
+}
+
+func (*FeedGetHiddenChannelsParams) CRC() uint32 {
+	return 0xed7bf82b
+}
+
+func (*FeedGetHiddenChannelsParams) FlagIndex() int {
+	return 0
+}
+
+// Fetch the channels hidden from the recommended feed
+func (c *Client) FeedGetHiddenChannels(query, offset string, limit int32) (*FeedHiddenChannels, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedGetHiddenChannelsParams{
+		Limit:  limit,
+		Offset: offset,
+		Query:  query,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending FeedGetHiddenChannels: %w", err)
+	}
+
+	resp, ok := responseData.(*FeedHiddenChannels)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedGetInterestCategoriesParams struct {
+	Hash int64
+}
+
+func (*FeedGetInterestCategoriesParams) CRC() uint32 {
+	return 0xba7a1dba
+}
+
+// Fetch the interest categories available for the recommended feed
+func (c *Client) FeedGetInterestCategories(hash int64) (FeedInterestCategories, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedGetInterestCategoriesParams{Hash: hash})
+	if err != nil {
+		return nil, fmt.Errorf("sending FeedGetInterestCategories: %w", err)
+	}
+
+	resp, ok := responseData.(FeedInterestCategories)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedGetSettingsParams struct{}
+
+func (*FeedGetSettingsParams) CRC() uint32 {
+	return 0xc840bdc7
+}
+
+// Fetch the feed settings
+func (c *Client) FeedGetSettings() (*FeedSettings, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedGetSettingsParams{})
+	if err != nil {
+		return nil, fmt.Errorf("sending FeedGetSettings: %w", err)
+	}
+
+	resp, ok := responseData.(*FeedSettings)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedGetSponsoredMessagesParams struct {
+	ForYou bool `tl:"flag:0,encoded_in_bitflags"`
+}
+
+func (*FeedGetSponsoredMessagesParams) CRC() uint32 {
+	return 0x87af16d4
+}
+
+func (*FeedGetSponsoredMessagesParams) FlagIndex() int {
+	return 0
+}
+
+// Fetch the sponsored messages to display in a feed
+func (c *Client) FeedGetSponsoredMessages(forYou bool) (MessagesSponsoredMessages, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedGetSponsoredMessagesParams{ForYou: forYou})
+	if err != nil {
+		return nil, fmt.Errorf("sending FeedGetSponsoredMessages: %w", err)
+	}
+
+	resp, ok := responseData.(MessagesSponsoredMessages)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedLikePostParams struct {
+	Peer  InputPeer
+	MsgID int32
+}
+
+func (*FeedLikePostParams) CRC() uint32 {
+	return 0x1b4b627e
+}
+
+// Mark a recommended post as interesting
+func (c *Client) FeedLikePost(peer InputPeer, msgID int32) (bool, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedLikePostParams{
+		MsgID: msgID,
+		Peer:  peer,
+	})
+	if err != nil {
+		return false, fmt.Errorf("sending FeedLikePost: %w", err)
+	}
+
+	resp, ok := responseData.(bool)
+	if !ok {
+		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedReadFeedParams struct {
+	FilterID    int32
+	MaxPosition *FeedPosition
+}
+
+func (*FeedReadFeedParams) CRC() uint32 {
+	return 0xb436c1ff
+}
+
+// Mark posts in the chronological feed as read
+func (c *Client) FeedReadFeed(filterID int32, maxPosition *FeedPosition) (Updates, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedReadFeedParams{
+		FilterID:    filterID,
+		MaxPosition: maxPosition,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending FeedReadFeed: %w", err)
+	}
+
+	resp, ok := responseData.(Updates)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedSetChannelHiddenParams struct {
+	Channel InputChannel
+	Hidden  bool
+}
+
+func (*FeedSetChannelHiddenParams) CRC() uint32 {
+	return 0x1e9646f1
+}
+
+// Hide or unhide a channel from the recommended feed
+func (c *Client) FeedSetChannelHidden(channel InputChannel, hidden bool) (bool, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedSetChannelHiddenParams{
+		Channel: channel,
+		Hidden:  hidden,
+	})
+	if err != nil {
+		return false, fmt.Errorf("sending FeedSetChannelHidden: %w", err)
+	}
+
+	resp, ok := responseData.(bool)
+	if !ok {
+		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedSetExpandedViewParams struct {
+	ExpandedView bool
+}
+
+func (*FeedSetExpandedViewParams) CRC() uint32 {
+	return 0xd09bf9b7
+}
+
+// Change the layout of the posts in the feeds
+func (c *Client) FeedSetExpandedView(expandedView bool) (*FeedSettings, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedSetExpandedViewParams{ExpandedView: expandedView})
+	if err != nil {
+		return nil, fmt.Errorf("sending FeedSetExpandedView: %w", err)
+	}
+
+	resp, ok := responseData.(*FeedSettings)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedSetForYouSettingsParams struct {
+	TranslateToLang     string   `tl:"flag:0"`
+	DoNotTranslateLangs []string `tl:"flag:1"`
+}
+
+func (*FeedSetForYouSettingsParams) CRC() uint32 {
+	return 0xde270467
+}
+
+func (*FeedSetForYouSettingsParams) FlagIndex() int {
+	return 0
+}
+
+// Change the translation settings of the recommended feed
+func (c *Client) FeedSetForYouSettings(translateToLang string, doNotTranslateLangs []string) (*FeedSettings, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedSetForYouSettingsParams{
+		DoNotTranslateLangs: doNotTranslateLangs,
+		TranslateToLang:     translateToLang,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending FeedSetForYouSettings: %w", err)
+	}
+
+	resp, ok := responseData.(*FeedSettings)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedSetInterestCategoriesParams struct {
+	CategoryIds []int32
+}
+
+func (*FeedSetInterestCategoriesParams) CRC() uint32 {
+	return 0x9f2958dc
+}
+
+// Change the interest categories chosen by the user for the recommended feed
+func (c *Client) FeedSetInterestCategories(categoryIds []int32) (bool, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedSetInterestCategoriesParams{CategoryIds: categoryIds})
+	if err != nil {
+		return false, fmt.Errorf("sending FeedSetInterestCategories: %w", err)
+	}
+
+	resp, ok := responseData.(bool)
+	if !ok {
+		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedSetSelectedTabParams struct {
+	OpenAdded bool
+}
+
+func (*FeedSetSelectedTabParams) CRC() uint32 {
+	return 0xfc22dbd8
+}
+
+// Save the last feed opened by the user
+func (c *Client) FeedSetSelectedTab(openAdded bool) (*FeedSettings, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedSetSelectedTabParams{OpenAdded: openAdded})
+	if err != nil {
+		return nil, fmt.Errorf("sending FeedSetSelectedTab: %w", err)
+	}
+
+	resp, ok := responseData.(*FeedSettings)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type FeedTranslatePostsParams struct {
+	Posts  []InputFeedPost
+	ToLang string
+}
+
+func (*FeedTranslatePostsParams) CRC() uint32 {
+	return 0xe6d7795e
+}
+
+// Translate posts of the recommended feed
+func (c *Client) FeedTranslatePosts(posts []InputFeedPost, toLang string) (*MessagesTranslateResult, error) {
+	responseData, err := c.MakeRequest(context.Background(), &FeedTranslatePostsParams{
+		Posts:  posts,
+		ToLang: toLang,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending FeedTranslatePosts: %w", err)
+	}
+
+	resp, ok := responseData.(*MessagesTranslateResult)
 	if !ok {
 		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
 	}
@@ -9439,6 +10224,7 @@ func (*MessagesComposeRichMessageWithAiParams) FlagIndex() int {
 	return 0
 }
 
+// Transform a rich message with AI, or generate a new one
 func (c *Client) MessagesComposeRichMessageWithAi(params *MessagesComposeRichMessageWithAiParams) (*MessagesComposedRichMessageWithAi, error) {
 	responseData, err := c.MakeRequest(context.Background(), params)
 	if err != nil {
@@ -10328,6 +11114,7 @@ func (*MessagesEditInlineBotMessageWidgetDataParams) FlagIndex() int {
 	return 0
 }
 
+// Change the data of a widget in a message sent via the current bot.
 func (c *Client) MessagesEditInlineBotMessageWidgetData(id InputBotInlineMessageID, publicData, chatData string) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesEditInlineBotMessageWidgetDataParams{
 		ChatData:   chatData,
@@ -10397,6 +11184,7 @@ func (*MessagesEditMessageWidgetDataParams) FlagIndex() int {
 	return 0
 }
 
+// Change the data of a widget in a message sent by the current bot.
 func (c *Client) MessagesEditMessageWidgetData(peer InputPeer, id int32, publicData, chatData string) (Updates, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesEditMessageWidgetDataParams{
 		ChatData:   chatData,
@@ -10455,6 +11243,7 @@ func (*MessagesEditWidgetDataParams) FlagIndex() int {
 	return 0
 }
 
+// Change the public data of a shared widget created by the current bot.
 func (c *Client) MessagesEditWidgetData(widgetID int64, publicData string, cacheTime int32) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesEditWidgetDataParams{
 		CacheTime:  cacheTime,
@@ -10852,6 +11641,7 @@ func (*MessagesGetBotWidgetQueryAnswerParams) CRC() uint32 {
 	return 0x5c550579
 }
 
+// Send a query from a widget in a message, and get the answer of the bot
 func (c *Client) MessagesGetBotWidgetQueryAnswer(peer InputPeer, msgID int32, queryType WidgetQueryType, data []byte) (*MessagesBotWidgetQueryAnswer, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesGetBotWidgetQueryAnswerParams{
 		Data:      data,
@@ -12470,6 +13260,7 @@ func (*MessagesGetRichMessageParams) CRC() uint32 {
 	return 0x501569cf
 }
 
+// Fetch the full content of a rich message
 func (c *Client) MessagesGetRichMessage(peer InputPeer, id int32) (MessagesMessages, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesGetRichMessageParams{
 		ID:   id,
@@ -12788,6 +13579,7 @@ func (*MessagesGetShareThemeBackdropsParams) CRC() uint32 {
 	return 0xf4599ef2
 }
 
+// Get the available backdrops of share themes.
 func (c *Client) MessagesGetShareThemeBackdrops(hash int32) (ShareThemeBackdrops, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesGetShareThemeBackdropsParams{Hash: hash})
 	if err != nil {
@@ -12961,6 +13753,7 @@ func (*MessagesGetTranscriptionLangsParams) FlagIndex() int {
 	return 0
 }
 
+// Get the most probable languages of the speech in a voice message, as IETF language tags in descending order of probability.
 func (c *Client) MessagesGetTranscriptionLangs(peer InputPeer) ([]string, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesGetTranscriptionLangsParams{Peer: peer}, reflect.TypeOf([]string(nil)))
 	if err != nil {
@@ -12982,6 +13775,7 @@ func (*MessagesGetTranscriptionModelsParams) CRC() uint32 {
 	return 0x81f6321
 }
 
+// Get the models used to transcribe audio on the device.
 func (c *Client) MessagesGetTranscriptionModels(version int32) ([]*TranscriptionModel, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesGetTranscriptionModelsParams{Version: version}, reflect.TypeOf([]*TranscriptionModel(nil)))
 	if err != nil {
@@ -13092,6 +13886,28 @@ func (c *Client) MessagesGetUnreadReactions(params *MessagesGetUnreadReactionsPa
 	return resp, nil
 }
 
+type MessagesGetVoipModelsParams struct {
+	Version int32
+}
+
+func (*MessagesGetVoipModelsParams) CRC() uint32 {
+	return 0x208de40b
+}
+
+// Get the models used to recover lost audio packets in calls.
+func (c *Client) MessagesGetVoipModels(version int32) ([]*VoipModel, error) {
+	responseData, err := c.MakeRequest(context.Background(), &MessagesGetVoipModelsParams{Version: version}, reflect.TypeOf([]*VoipModel(nil)))
+	if err != nil {
+		return nil, fmt.Errorf("sending MessagesGetVoipModels: %w", err)
+	}
+
+	resp, ok := responseData.([]*VoipModel)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
 type MessagesGetWebPageParams struct {
 	URL  string
 	Hash int32
@@ -13158,6 +13974,7 @@ func (*MessagesGetWidgetPublicDataParams) CRC() uint32 {
 	return 0x6fc53181
 }
 
+// Fetch the current public data of a shared widget.
 func (c *Client) MessagesGetWidgetPublicData(peer InputPeer, msgID int32, hash int64) (MessagesWidgetPublicData, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesGetWidgetPublicDataParams{
 		Hash:  hash,
@@ -13346,6 +14163,7 @@ func (*MessagesInviteUsersToBotParams) CRC() uint32 {
 	return 0x1db7effb
 }
 
+// Invite users to an owned bot.
 func (c *Client) MessagesInviteUsersToBot(bot InputUser, users []InputUser) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesInviteUsersToBotParams{
 		Bot:   bot,
@@ -13965,6 +14783,28 @@ func (c *Client) MessagesReportEncryptedSpam(peer *InputEncryptedChat) (bool, er
 	return resp, nil
 }
 
+type MessagesReportFeedEventsParams struct {
+	Events []*InputFeedEvent
+}
+
+func (*MessagesReportFeedEventsParams) CRC() uint32 {
+	return 0xe4a2d5d0
+}
+
+// Report the actions of the user on channel posts
+func (c *Client) MessagesReportFeedEvents(events []*InputFeedEvent) (bool, error) {
+	responseData, err := c.MakeRequest(context.Background(), &MessagesReportFeedEventsParams{Events: events})
+	if err != nil {
+		return false, fmt.Errorf("sending MessagesReportFeedEvents: %w", err)
+	}
+
+	resp, ok := responseData.(bool)
+	if !ok {
+		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
 type MessagesReportMessagesDeliveryParams struct {
 	Push bool `tl:"flag:0,encoded_in_bitflags"`
 	Peer InputPeer
@@ -14014,6 +14854,28 @@ func (c *Client) MessagesReportMusicListen(id InputDocument, listenedDuration in
 	})
 	if err != nil {
 		return false, fmt.Errorf("sending MessagesReportMusicListen: %w", err)
+	}
+
+	resp, ok := responseData.(bool)
+	if !ok {
+		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type MessagesReportNotSpamParams struct {
+	Peer InputPeer
+}
+
+func (*MessagesReportNotSpamParams) CRC() uint32 {
+	return 0xcbc097bb
+}
+
+// Indicate that a private chat automatically marked as spam isn't spam.
+func (c *Client) MessagesReportNotSpam(peer InputPeer) (bool, error) {
+	responseData, err := c.MakeRequest(context.Background(), &MessagesReportNotSpamParams{Peer: peer})
+	if err != nil {
+		return false, fmt.Errorf("sending MessagesReportNotSpam: %w", err)
 	}
 
 	resp, ok := responseData.(bool)
@@ -14172,6 +15034,7 @@ func (*MessagesRequestChatJoinWebViewParams) FlagIndex() int {
 	return 0
 }
 
+// Open the Mini App of a guard bot, required to join a group.
 func (c *Client) MessagesRequestChatJoinWebView(queryID int64, themeParams *DataJson, platform string) (*WebViewResultURL, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesRequestChatJoinWebViewParams{
 		Platform:    platform,
@@ -14745,7 +15608,7 @@ func (*MessagesSendBotRequestedPeerParams) FlagIndex() int {
 	return 0
 }
 
-// Send one or more chosen peers, as requested by a keyboardButtonRequestPeer button.
+// Send one or more chosen peers, as requested by a buttonTypeRequestPeer button.
 func (c *Client) MessagesSendBotRequestedPeer(params *MessagesSendBotRequestedPeerParams) (Updates, error) {
 	responseData, err := c.MakeRequest(context.Background(), params)
 	if err != nil {
@@ -15383,6 +16246,7 @@ func (*MessagesSetBotWidgetQueryAnswerParams) FlagIndex() int {
 	return 0
 }
 
+// Answer a query sent by a widget
 func (c *Client) MessagesSetBotWidgetQueryAnswer(queryID int64, result string) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesSetBotWidgetQueryAnswerParams{
 		QueryID: queryID,
@@ -15690,6 +16554,7 @@ func (*MessagesSetShareThemeParams) CRC() uint32 {
 	return 0x698a9b1a
 }
 
+// Change the share theme of the current user, or of a public supergroup or channel.
 func (c *Client) MessagesSetShareTheme(peer InputPeer, theme ShareTheme) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesSetShareThemeParams{
 		Peer:  peer,
@@ -16160,6 +17025,7 @@ func (*MessagesTranscribeAudioFileParams) CRC() uint32 {
 	return 0x72d2ef7
 }
 
+// Transcribe an uploaded audio file.
 func (c *Client) MessagesTranscribeAudioFile(file InputFile) (*MessagesTranscribedAudio, error) {
 	responseData, err := c.MakeRequest(context.Background(), &MessagesTranscribeAudioFileParams{File: file})
 	if err != nil {
@@ -16189,6 +17055,7 @@ func (*MessagesTranslateRichMessageParams) FlagIndex() int {
 	return 0
 }
 
+// Translate one or more rich messages
 func (c *Client) MessagesTranslateRichMessage(params *MessagesTranslateRichMessageParams) (*MessagesTranslatedRichMessage, error) {
 	responseData, err := c.MakeRequest(context.Background(), params)
 	if err != nil {
@@ -16544,6 +17411,7 @@ func (*PaymentsAcceptStarGiftOnchainOfferParams) CRC() uint32 {
 	return 0xfbba9ede
 }
 
+// Prepare the transaction needed to accept an on-chain purchase offer for an owned collectible gift.
 func (c *Client) PaymentsAcceptStarGiftOnchainOffer(offerMsgID int32) (*PaymentsStarGiftOnchainOfferTx, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsAcceptStarGiftOnchainOfferParams{OfferMsgID: offerMsgID})
 	if err != nil {
@@ -16679,6 +17547,7 @@ func (*PaymentsBuyStarGiftOnchainParams) FlagIndex() int {
 	return 0
 }
 
+// Prepare the transaction needed to buy a collectible gift on-chain, or to pay with Grams for a gift sold for Stars.
 func (c *Client) PaymentsBuyStarGiftOnchain(params *PaymentsBuyStarGiftOnchainParams) (PaymentsStarGiftOnchainSalePayload, error) {
 	responseData, err := c.MakeRequest(context.Background(), params)
 	if err != nil {
@@ -16722,6 +17591,7 @@ func (*PaymentsCancelStarGiftOnchainOfferParams) CRC() uint32 {
 	return 0x1c12babc
 }
 
+// Prepare the transaction needed to withdraw an on-chain purchase offer made by the current user.
 func (c *Client) PaymentsCancelStarGiftOnchainOffer(offerMsgID int32) (*PaymentsStarGiftOnchainOfferTx, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsCancelStarGiftOnchainOfferParams{OfferMsgID: offerMsgID})
 	if err != nil {
@@ -16743,6 +17613,7 @@ func (*PaymentsCancelStarGiftOnchainSaleParams) CRC() uint32 {
 	return 0xa24f493a
 }
 
+// Prepare the transaction needed to remove a collectible gift from on-chain sale.
 func (c *Client) PaymentsCancelStarGiftOnchainSale(slug string) (PaymentsStarGiftOnchainSalePayload, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsCancelStarGiftOnchainSaleParams{Slug: slug})
 	if err != nil {
@@ -16955,6 +17826,7 @@ func (*PaymentsCreateOnrampSessionParams) FlagIndex() int {
 	return 0
 }
 
+// Buy cryptocurrency through an on-ramp provider.
 func (c *Client) PaymentsCreateOnrampSession(params *PaymentsCreateOnrampSessionParams) (*OnrampSession, error) {
 	responseData, err := c.MakeRequest(context.Background(), params)
 	if err != nil {
@@ -17004,6 +17876,7 @@ func (*PaymentsDeclineStarGiftOnchainOfferParams) CRC() uint32 {
 	return 0x5a1186a6
 }
 
+// Decline an on-chain purchase offer for an owned collectible gift.
 func (c *Client) PaymentsDeclineStarGiftOnchainOffer(offerMsgID int32) (Updates, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsDeclineStarGiftOnchainOfferParams{OfferMsgID: offerMsgID})
 	if err != nil {
@@ -17025,6 +17898,7 @@ func (*PaymentsDeleteStarGiftParams) CRC() uint32 {
 	return 0x3cdaf8aa
 }
 
+// Delete a received gift, without receiving any Telegram Stars for it.
 func (c *Client) PaymentsDeleteStarGift(stargift InputSavedStarGift) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsDeleteStarGiftParams{Stargift: stargift})
 	if err != nil {
@@ -17078,6 +17952,7 @@ func (*PaymentsDepositStarGiftParams) FlagIndex() int {
 	return 0
 }
 
+// Prepare the transaction needed to move a collectible gift from the wallet to a Telegram profile.
 func (c *Client) PaymentsDepositStarGift(hideSender bool, peer InputPeer, slug string) (*PaymentsStarGiftDepositPayload, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsDepositStarGiftParams{
 		HideSender: hideSender,
@@ -17108,6 +17983,7 @@ func (*PaymentsDisplayStarGiftParams) FlagIndex() int {
 	return 0
 }
 
+// Display on a profile a collectible gift located in the wallet, or hide it from all profiles.
 func (c *Client) PaymentsDisplayStarGift(peer InputPeer, slug string) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsDisplayStarGiftParams{
 		Peer: peer,
@@ -17320,6 +18196,7 @@ func (*PaymentsGetCurrencyRatesParams) CRC() uint32 {
 	return 0xd35983e8
 }
 
+// Fetch the exchange rates of fiat currencies.
 func (c *Client) PaymentsGetCurrencyRates() (*PaymentsCurrencyRates, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsGetCurrencyRatesParams{})
 	if err != nil {
@@ -17373,6 +18250,7 @@ func (*PaymentsGetOnrampAvailabilityParams) FlagIndex() int {
 	return 0
 }
 
+// Check the availability of an on-ramp provider in the current location of the user.
 func (c *Client) PaymentsGetOnrampAvailability(provider, cryptoCurrency, baseCurrency string) (*OnrampAvailability, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsGetOnrampAvailabilityParams{
 		BaseCurrency:   baseCurrency,
@@ -17399,6 +18277,7 @@ func (*PaymentsGetOnrampBaseCurrenciesParams) CRC() uint32 {
 	return 0x1c8bedf3
 }
 
+// Get the ISO 4217 codes of the fiat currencies supported by an on-ramp provider.
 func (c *Client) PaymentsGetOnrampBaseCurrencies(provider, cryptoCurrency string) ([]string, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsGetOnrampBaseCurrenciesParams{
 		CryptoCurrency: cryptoCurrency,
@@ -17430,6 +18309,7 @@ func (*PaymentsGetOnrampLimitsParams) FlagIndex() int {
 	return 0
 }
 
+// Get the purchase limits of an on-ramp provider.
 func (c *Client) PaymentsGetOnrampLimits(provider, cryptoCurrency, baseCurrency, paymentMethod string) (*OnrampLimits, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsGetOnrampLimitsParams{
 		BaseCurrency:   baseCurrency,
@@ -17460,6 +18340,7 @@ func (*PaymentsGetOnrampProvidersParams) FlagIndex() int {
 	return 0
 }
 
+// Get the list of on-ramp providers that can be used to buy cryptocurrency.
 func (c *Client) PaymentsGetOnrampProviders(cryptoCurrency string) ([]*OnrampProviderInfo, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsGetOnrampProvidersParams{CryptoCurrency: cryptoCurrency}, reflect.TypeOf([]*OnrampProviderInfo(nil)))
 	if err != nil {
@@ -17490,6 +18371,7 @@ func (*PaymentsGetOnrampQuoteParams) FlagIndex() int {
 	return 0
 }
 
+// Get a quote for the purchase of cryptocurrency.
 func (c *Client) PaymentsGetOnrampQuote(params *PaymentsGetOnrampQuoteParams) (*OnrampQuote, error) {
 	responseData, err := c.MakeRequest(context.Background(), params)
 	if err != nil {
@@ -17612,6 +18494,42 @@ func (c *Client) PaymentsGetResaleStarGifts(params *PaymentsGetResaleStarGiftsPa
 	responseData, err := c.MakeRequest(context.Background(), params)
 	if err != nil {
 		return nil, fmt.Errorf("sending PaymentsGetResaleStarGifts: %w", err)
+	}
+
+	resp, ok := responseData.(*PaymentsResaleStarGifts)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type PaymentsGetResaleStarGiftsMergedParams struct {
+	SortByPrice    bool  `tl:"flag:1,encoded_in_bitflags"`
+	SortByNum      bool  `tl:"flag:2,encoded_in_bitflags"`
+	SortDesc       bool  `tl:"flag:4,encoded_in_bitflags"`
+	StarsOnly      bool  `tl:"flag:5,encoded_in_bitflags"`
+	TonOnly        bool  `tl:"flag:6,encoded_in_bitflags"`
+	AttributesHash int64 `tl:"flag:0"`
+	GiftIds        []int64
+	Attributes     []StarGiftAttributeID `tl:"flag:3"`
+	Query          string                `tl:"flag:7"`
+	Offset         string
+	Limit          int32
+}
+
+func (*PaymentsGetResaleStarGiftsMergedParams) CRC() uint32 {
+	return 0x6d2df2ad
+}
+
+func (*PaymentsGetResaleStarGiftsMergedParams) FlagIndex() int {
+	return 0
+}
+
+// Get the collectible gifts of multiple types currently on resale
+func (c *Client) PaymentsGetResaleStarGiftsMerged(params *PaymentsGetResaleStarGiftsMergedParams) (*PaymentsResaleStarGifts, error) {
+	responseData, err := c.MakeRequest(context.Background(), params)
+	if err != nil {
+		return nil, fmt.Errorf("sending PaymentsGetResaleStarGiftsMerged: %w", err)
 	}
 
 	resp, ok := responseData.(*PaymentsResaleStarGifts)
@@ -18461,6 +19379,7 @@ func (*PaymentsSendStarGiftOnchainOfferParams) CRC() uint32 {
 	return 0xb57d903e
 }
 
+// Prepare the transaction needed to make an on-chain purchase offer for a collectible gift.
 func (c *Client) PaymentsSendStarGiftOnchainOffer(slug string, amount int64, duration int32, randomID int64) (*PaymentsStarGiftOnchainOfferTx, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsSendStarGiftOnchainOfferParams{
 		Amount:   amount,
@@ -18627,6 +19546,7 @@ func (*PaymentsUpdateStarGiftOnchainPriceParams) CRC() uint32 {
 	return 0xc240e3cf
 }
 
+// Prepare the transaction needed to put on sale on-chain a collectible gift located in the wallet, or to change its price.
 func (c *Client) PaymentsUpdateStarGiftOnchainPrice(slug string, amount int64) (PaymentsStarGiftOnchainSalePayload, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsUpdateStarGiftOnchainPriceParams{
 		Amount: amount,
@@ -18745,6 +19665,7 @@ func (*PaymentsWithdrawStarGiftParams) FlagIndex() int {
 	return 0
 }
 
+// Convert a collectible gift to an NFT on the TON blockchain and send it to the wallet of the current user.
 func (c *Client) PaymentsWithdrawStarGift(keepOnProfile bool, stargift InputSavedStarGift, tmpPassword []byte) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsWithdrawStarGiftParams{
 		KeepOnProfile: keepOnProfile,
@@ -18777,6 +19698,7 @@ func (*PaymentsWithdrawStarsRevenueToWalletParams) FlagIndex() int {
 	return 0
 }
 
+// Withdraw the Grams earned by the current user directly to their wallet
 func (c *Client) PaymentsWithdrawStarsRevenueToWallet(ton bool, peer InputPeer, amount int64, tmpPassword []byte) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &PaymentsWithdrawStarsRevenueToWalletParams{
 		Amount:      amount,
@@ -21875,6 +22797,7 @@ func (*ToncenterGetStreamingURLParams) CRC() uint32 {
 	return 0xcdaf63c7
 }
 
+// Get a URL for the TON Center streaming API.
 func (c *Client) ToncenterGetStreamingURL() (*ToncenterStreamingURL, error) {
 	responseData, err := c.MakeRequest(context.Background(), &ToncenterGetStreamingURLParams{})
 	if err != nil {
@@ -21903,6 +22826,7 @@ func (*ToncenterPerformAPIRequestParams) FlagIndex() int {
 	return 0
 }
 
+// Send a request to the TON Center API.
 func (c *Client) ToncenterPerformAPIRequest(post bool, endpoint, query, payload string) (*ToncenterAPIResponse, error) {
 	responseData, err := c.MakeRequest(context.Background(), &ToncenterPerformAPIRequestParams{
 		Endpoint: endpoint,
@@ -22412,6 +23336,7 @@ func (*WalletDisableBackupParams) FlagIndex() int {
 	return 0
 }
 
+// Disable the backup of the secret phrase of the wallet
 func (c *Client) WalletDisableBackup(password InputCheckPasswordSRP, newPublicKey []byte, proof *WalletOwnershipProof) (WalletState, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletDisableBackupParams{
 		NewPublicKey: newPublicKey,
@@ -22443,6 +23368,7 @@ func (*WalletEnableBackupParams) FlagIndex() int {
 	return 0
 }
 
+// Store an encrypted backup of the secret phrase of the wallet
 func (c *Client) WalletEnableBackup(parts [][]byte, newPublicKey []byte, proof *WalletOwnershipProof) (WalletState, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletEnableBackupParams{
 		NewPublicKey: newPublicKey,
@@ -22472,6 +23398,7 @@ func (*WalletExportSecretPhraseParams) FlagIndex() int {
 	return 0
 }
 
+// Start exporting the secret phrase of the wallet from the backup
 func (c *Client) WalletExportSecretPhrase(password InputCheckPasswordSRP) (*WalletSecretPhraseParts, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletExportSecretPhraseParams{Password: password})
 	if err != nil {
@@ -22494,6 +23421,7 @@ func (*WalletFetchEncryptedSecretPhrasePartParams) CRC() uint32 {
 	return 0xf53925cf
 }
 
+// Fetch an encrypted part of the secret phrase of the wallet; must be sent to the datacenter that holds the part
 func (c *Client) WalletFetchEncryptedSecretPhrasePart(token string, publicKey []byte) (*WalletEncryptedSecretPhrasePart, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletFetchEncryptedSecretPhrasePartParams{
 		PublicKey: publicKey,
@@ -22516,6 +23444,7 @@ func (*WalletGetBackupHolderDcsParams) CRC() uint32 {
 	return 0xd179d494
 }
 
+// Get the list of datacenters that will hold the parts of the secret phrase backup
 func (c *Client) WalletGetBackupHolderDcs() ([]*WalletHolderDc, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletGetBackupHolderDcsParams{}, reflect.TypeOf([]*WalletHolderDc(nil)))
 	if err != nil {
@@ -22535,6 +23464,7 @@ func (*WalletGetExistingWaltBalanceParams) CRC() uint32 {
 	return 0x691f4360
 }
 
+// Check whether the user has a balance in the @walt bot
 func (c *Client) WalletGetExistingWaltBalance() (*WalletExistingBalance, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletGetExistingWaltBalanceParams{})
 	if err != nil {
@@ -22554,6 +23484,7 @@ func (*WalletGetGaslessInfoParams) CRC() uint32 {
 	return 0x742df0a1
 }
 
+// Get info about the available gasless transfers
 func (c *Client) WalletGetGaslessInfo() (Updates, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletGetGaslessInfoParams{})
 	if err != nil {
@@ -22576,6 +23507,7 @@ func (*WalletGetNftsParams) CRC() uint32 {
 	return 0x8c12f3a4
 }
 
+// Get the NFTs owned by the wallet of the current user
 func (c *Client) WalletGetNfts(offset string, limit int32) (*WalletNftItems, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletGetNftsParams{
 		Limit:  limit,
@@ -22598,6 +23530,7 @@ func (*WalletGetProofChallengeParams) CRC() uint32 {
 	return 0x2025e697
 }
 
+// Get a challenge, needed to prove the ownership of a wallet
 func (c *Client) WalletGetProofChallenge() (*WalletProofChallenge, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletGetProofChallengeParams{})
 	if err != nil {
@@ -22611,12 +23544,33 @@ func (c *Client) WalletGetProofChallenge() (*WalletProofChallenge, error) {
 	return resp, nil
 }
 
+type WalletGetStakingInfoParams struct{}
+
+func (*WalletGetStakingInfoParams) CRC() uint32 {
+	return 0xa75d90fb
+}
+
+// Get info about the staked Grams of the current user
+func (c *Client) WalletGetStakingInfo() (*WalletStakingInfo, error) {
+	responseData, err := c.MakeRequest(context.Background(), &WalletGetStakingInfoParams{})
+	if err != nil {
+		return nil, fmt.Errorf("sending WalletGetStakingInfo: %w", err)
+	}
+
+	resp, ok := responseData.(*WalletStakingInfo)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
 type WalletGetStateParams struct{}
 
 func (*WalletGetStateParams) CRC() uint32 {
 	return 0xab83b33a
 }
 
+// Get the state of the wallet of the current user
 func (c *Client) WalletGetState() (WalletState, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletGetStateParams{})
 	if err != nil {
@@ -22645,6 +23599,7 @@ func (*WalletGetTransactionsParams) FlagIndex() int {
 	return 0
 }
 
+// Get the transaction history of the wallet of the current user
 func (c *Client) WalletGetTransactions(inbound, outbound bool, offset string, limit int32) (*WalletTransactions, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletGetTransactionsParams{
 		Inbound:  inbound,
@@ -22671,6 +23626,7 @@ func (*WalletGetTransactionsByIDsParams) CRC() uint32 {
 	return 0x811ceab6
 }
 
+// Get specific transactions of the wallet of the current user by their ID
 func (c *Client) WalletGetTransactionsByIDs(id []string) (*WalletTransactions, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletGetTransactionsByIDsParams{ID: id})
 	if err != nil {
@@ -22692,6 +23648,7 @@ func (*WalletGetTransactionsByMsgHashParams) CRC() uint32 {
 	return 0xa6bb795d
 }
 
+// Get the transactions caused by the specified messages
 func (c *Client) WalletGetTransactionsByMsgHash(msgHash []string) (*WalletTransactions, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletGetTransactionsByMsgHashParams{MsgHash: msgHash})
 	if err != nil {
@@ -22719,6 +23676,7 @@ func (*WalletGetUserAddressesParams) FlagIndex() int {
 	return 0
 }
 
+// Get the wallet addresses of one or more users, or the owners of one or more TON addresses
 func (c *Client) WalletGetUserAddresses(force bool, id []InputUser, addresses []string) (*WalletUserAddresses, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletGetUserAddressesParams{
 		Addresses: addresses,
@@ -22749,6 +23707,7 @@ func (*WalletReplaceWalletParams) FlagIndex() int {
 	return 0
 }
 
+// Replace the wallet of the current user
 func (c *Client) WalletReplaceWallet(wallet InputWalletReplacement, password InputCheckPasswordSRP) (WalletState, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletReplaceWalletParams{
 		Password: password,
@@ -22780,6 +23739,7 @@ func (*WalletSendTransferParams) FlagIndex() int {
 	return 0
 }
 
+// Send a transfer signed by the client from the wallet of the current user
 func (c *Client) WalletSendTransfer(dataNormal, dataGasless []byte, userID InputUser, randomID int64) (Updates, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletSendTransferParams{
 		DataGasless: dataGasless,
@@ -22811,6 +23771,7 @@ func (*WalletSetCardStickersParams) FlagIndex() int {
 	return 0
 }
 
+// Change the stickers placed on the wallet card of the current user
 func (c *Client) WalletSetCardStickers(stickers []*InputWalletCardSticker, bgNftAddress string) (*WalletCard, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletSetCardStickersParams{
 		BgNftAddress: bgNftAddress,
@@ -22821,6 +23782,36 @@ func (c *Client) WalletSetCardStickers(stickers []*InputWalletCardSticker, bgNft
 	}
 
 	resp, ok := responseData.(*WalletCard)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type WalletStakeParams struct {
+	StakeAll bool `tl:"flag:0,encoded_in_bitflags"`
+	Amount   int64
+}
+
+func (*WalletStakeParams) CRC() uint32 {
+	return 0x321d6b4f
+}
+
+func (*WalletStakeParams) FlagIndex() int {
+	return 0
+}
+
+// Prepare a transaction that stakes some Grams
+func (c *Client) WalletStake(stakeAll bool, amount int64) (*WalletStakingPrepared, error) {
+	responseData, err := c.MakeRequest(context.Background(), &WalletStakeParams{
+		Amount:   amount,
+		StakeAll: stakeAll,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending WalletStake: %w", err)
+	}
+
+	resp, ok := responseData.(*WalletStakingPrepared)
 	if !ok {
 		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
 	}
@@ -22843,6 +23834,7 @@ func (*WalletTonConnectClaimRequestParams) FlagIndex() int {
 	return 0
 }
 
+// Claim a TON Connect request before executing it
 func (c *Client) WalletTonConnectClaimRequest(params *WalletTonConnectClaimRequestParams) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), params)
 	if err != nil {
@@ -22869,6 +23861,7 @@ func (*WalletTonConnectCloseSessionParams) FlagIndex() int {
 	return 0
 }
 
+// Close a TON Connect session
 func (c *Client) WalletTonConnectCloseSession(sessionID int64, body []byte) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletTonConnectCloseSessionParams{
 		Body:      body,
@@ -22894,6 +23887,7 @@ func (*WalletTonConnectCreateSessionParams) CRC() uint32 {
 	return 0xcc931046
 }
 
+// Create a TON Connect session
 func (c *Client) WalletTonConnectCreateSession(dappClientID, manifestURL string) (*TonConnectSession, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletTonConnectCreateSessionParams{
 		DappClientID: dappClientID,
@@ -22923,6 +23917,7 @@ func (*WalletTonConnectGetPendingParams) FlagIndex() int {
 	return 0
 }
 
+// Get the state of a TON Connect session and its pending requests.
 func (c *Client) WalletTonConnectGetPending(dappClientID string, sessionID int64) (*WalletTonConnectPending, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletTonConnectGetPendingParams{
 		DappClientID: dappClientID,
@@ -22945,6 +23940,7 @@ func (*WalletTonConnectGetSessionsParams) CRC() uint32 {
 	return 0xa7ffb56e
 }
 
+// Get the list of TON Connect sessions of the wallet.
 func (c *Client) WalletTonConnectGetSessions() (*WalletTonConnectSessions, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletTonConnectGetSessionsParams{})
 	if err != nil {
@@ -22966,6 +23962,7 @@ func (*WalletTonConnectNextEventIDParams) CRC() uint32 {
 	return 0x775d7244
 }
 
+// Get the ID to use for the next event of a TON Connect session.
 func (c *Client) WalletTonConnectNextEventID(sessionID int64) (*TonConnectNextEventID, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletTonConnectNextEventIDParams{SessionID: sessionID})
 	if err != nil {
@@ -22988,6 +23985,7 @@ func (*WalletTonConnectRegisterKeyParams) CRC() uint32 {
 	return 0x338bcf1c
 }
 
+// Register the key of a TON Connect session or request a new challenge
 func (c *Client) WalletTonConnectRegisterKey(sessionID int64, clientID string) (*WalletTonConnectChallenge, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletTonConnectRegisterKeyParams{
 		ClientID:  clientID,
@@ -23020,6 +24018,7 @@ func (*WalletTonConnectSubmitConnectResultParams) FlagIndex() int {
 	return 0
 }
 
+// Accept or reject a TON Connect connection
 func (c *Client) WalletTonConnectSubmitConnectResult(params *WalletTonConnectSubmitConnectResultParams) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), params)
 	if err != nil {
@@ -23048,6 +24047,7 @@ func (*WalletTonConnectSubmitResponseParams) FlagIndex() int {
 	return 0
 }
 
+// Answer a claimed TON Connect request
 func (c *Client) WalletTonConnectSubmitResponse(sessionID int64, msgID int32, body []byte, traceID string) (bool, error) {
 	responseData, err := c.MakeRequest(context.Background(), &WalletTonConnectSubmitResponseParams{
 		Body:      body,
@@ -23062,6 +24062,36 @@ func (c *Client) WalletTonConnectSubmitResponse(sessionID int64, msgID int32, bo
 	resp, ok := responseData.(bool)
 	if !ok {
 		return false, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
+	}
+	return resp, nil
+}
+
+type WalletUnstakeParams struct {
+	WithdrawAll bool `tl:"flag:0,encoded_in_bitflags"`
+	Amount      int64
+}
+
+func (*WalletUnstakeParams) CRC() uint32 {
+	return 0xf46f432c
+}
+
+func (*WalletUnstakeParams) FlagIndex() int {
+	return 0
+}
+
+// Prepare a transaction that withdraws some staked Grams
+func (c *Client) WalletUnstake(withdrawAll bool, amount int64) (*WalletStakingPrepared, error) {
+	responseData, err := c.MakeRequest(context.Background(), &WalletUnstakeParams{
+		Amount:      amount,
+		WithdrawAll: withdrawAll,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sending WalletUnstake: %w", err)
+	}
+
+	resp, ok := responseData.(*WalletStakingPrepared)
+	if !ok {
+		return nil, fmt.Errorf("got invalid response type: %s", reflect.TypeOf(responseData))
 	}
 	return resp, nil
 }

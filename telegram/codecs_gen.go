@@ -641,6 +641,53 @@ func (p *AccountConfirmPhoneParams) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*AccountConfirmSimBindOutboundParams) NewTLObject() tl.Object {
+	return new(AccountConfirmSimBindOutboundParams)
+}
+
+func (p *AccountConfirmSimBindOutboundParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xf5e5a683)
+	e.PutString(p.Token)
+	return e.CheckErr()
+}
+
+func (p *AccountConfirmSimBindOutboundParams) DecodeTL(d *tl.Decoder) error {
+	p.Token = d.PopString()
+	return d.CheckErr()
+}
+
+func (*AccountConfirmSimBindParams) NewTLObject() tl.Object { return new(AccountConfirmSimBindParams) }
+
+func (p *AccountConfirmSimBindParams) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.Sim != nil {
+		flags1 |= 1 << 0
+	}
+	e.PutCRC(0x6dbb3e3e)
+	e.PutUint(flags1)
+	e.PutString(p.PhoneCodeHash)
+	e.PutString(p.PhoneCode)
+	if flags1&(1<<0) != 0 {
+		e.PutObject(p.Sim)
+	}
+	return e.CheckErr()
+}
+
+func (p *AccountConfirmSimBindParams) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.PhoneCodeHash = d.PopString()
+	p.PhoneCode = d.PopString()
+	if flags1&(1<<0) != 0 {
+		p.Sim = tl.PopObjectAs[*InputSimInfo](d)
+	} else {
+		p.Sim = *new(*InputSimInfo)
+	}
+	return d.CheckErr()
+}
+
 func (*AccountConnectedBots) NewTLObject() tl.Object { return new(AccountConnectedBots) }
 
 func (p *AccountConnectedBots) MarshalTL(e *tl.Encoder) error {
@@ -1616,6 +1663,19 @@ func (p *AccountGetSecureValueParams) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*AccountGetSimBindStateParams) NewTLObject() tl.Object {
+	return new(AccountGetSimBindStateParams)
+}
+
+func (p *AccountGetSimBindStateParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x4e8a6aad)
+	return e.CheckErr()
+}
+
+func (p *AccountGetSimBindStateParams) DecodeTL(d *tl.Decoder) error {
+	return d.CheckErr()
+}
+
 func (*AccountGetThemeParams) NewTLObject() tl.Object { return new(AccountGetThemeParams) }
 
 func (p *AccountGetThemeParams) MarshalTL(e *tl.Encoder) error {
@@ -2409,6 +2469,103 @@ func (p *AccountReportProfilePhotoParams) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*AccountReportSimBindDiagnosticsParams) NewTLObject() tl.Object {
+	return new(AccountReportSimBindDiagnosticsParams)
+}
+
+func (p *AccountReportSimBindDiagnosticsParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x12573e2)
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Events)))
+	for _, item := range p.Events {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	return e.CheckErr()
+}
+
+func (p *AccountReportSimBindDiagnosticsParams) DecodeTL(d *tl.Decoder) error {
+	{
+		n := d.PopVectorLen(reflect.TypeFor[*InputSimBindDiagnosticEvent]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Events = make([]*InputSimBindDiagnosticEvent, n)
+		items := p.Events
+		for i := range items {
+			items[i] = tl.PopObjectAs[*InputSimBindDiagnosticEvent](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	return d.CheckErr()
+}
+
+func (*AccountReportSimStateParams) NewTLObject() tl.Object { return new(AccountReportSimStateParams) }
+
+func (p *AccountReportSimStateParams) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.SimPresent {
+		flags1 |= 1 << 0
+	}
+	if p.SimChanged {
+		flags1 |= 1 << 1
+	}
+	if p.Sim != nil {
+		flags1 |= 1 << 2
+	}
+	e.PutCRC(0x3e968b8)
+	e.PutUint(flags1)
+	if flags1&(1<<2) != 0 {
+		e.PutObject(p.Sim)
+	}
+	return e.CheckErr()
+}
+
+func (p *AccountReportSimStateParams) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.SimPresent = flags1&(1<<0) != 0
+	p.SimChanged = flags1&(1<<1) != 0
+	if flags1&(1<<2) != 0 {
+		p.Sim = tl.PopObjectAs[*InputSimInfo](d)
+	} else {
+		p.Sim = *new(*InputSimInfo)
+	}
+	return d.CheckErr()
+}
+
+func (*AccountRequestSimBindOutboundParams) NewTLObject() tl.Object {
+	return new(AccountRequestSimBindOutboundParams)
+}
+
+func (p *AccountRequestSimBindOutboundParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xe4c9dede)
+	return e.CheckErr()
+}
+
+func (p *AccountRequestSimBindOutboundParams) DecodeTL(d *tl.Decoder) error {
+	return d.CheckErr()
+}
+
+func (*AccountRequestSimBindParams) NewTLObject() tl.Object { return new(AccountRequestSimBindParams) }
+
+func (p *AccountRequestSimBindParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x8fc93f87)
+	e.PutObject(p.Settings)
+	return e.CheckErr()
+}
+
+func (p *AccountRequestSimBindParams) DecodeTL(d *tl.Decoder) error {
+	p.Settings = tl.PopObjectAs[*CodeSettings](d)
+	return d.CheckErr()
+}
+
 func (*AccountResendPasswordEmailParams) NewTLObject() tl.Object {
 	return new(AccountResendPasswordEmailParams)
 }
@@ -3173,6 +3330,91 @@ func (p *AccountSetReactionsNotifySettingsParams) MarshalTL(e *tl.Encoder) error
 
 func (p *AccountSetReactionsNotifySettingsParams) DecodeTL(d *tl.Decoder) error {
 	p.Settings = tl.PopObjectAs[*ReactionsNotifySettings](d)
+	return d.CheckErr()
+}
+
+func (*AccountSimBindChallenge) NewTLObject() tl.Object { return new(AccountSimBindChallenge) }
+
+func (p *AccountSimBindChallenge) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x7a0a14f5)
+	e.PutString(p.Token)
+	e.PutInt(p.Expires)
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Numbers)))
+	for _, item := range p.Numbers {
+		e.PutString(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	return e.CheckErr()
+}
+
+func (p *AccountSimBindChallenge) DecodeTL(d *tl.Decoder) error {
+	p.Token = d.PopString()
+	p.Expires = d.PopInt()
+	{
+		n := d.PopVectorLen(reflect.TypeFor[string]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Numbers = make([]string, n)
+		items := p.Numbers
+		for i := range items {
+			items[i] = d.PopString()
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	return d.CheckErr()
+}
+
+func (*AccountSimBindState) NewTLObject() tl.Object { return new(AccountSimBindState) }
+
+func (p *AccountSimBindState) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.Bound {
+		flags1 |= 1 << 0
+	}
+	if p.Primary {
+		flags1 |= 1 << 1
+	}
+	if p.Weak {
+		flags1 |= 1 << 2
+	}
+	if p.Required {
+		flags1 |= 1 << 4
+	}
+	if p.Restricted {
+		flags1 |= 1 << 5
+	}
+	if p.UntilDate != 0 {
+		flags1 |= 1 << 3
+	}
+	e.PutCRC(0xea80490)
+	e.PutUint(flags1)
+	if flags1&(1<<3) != 0 {
+		e.PutInt(p.UntilDate)
+	}
+	return e.CheckErr()
+}
+
+func (p *AccountSimBindState) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.Bound = flags1&(1<<0) != 0
+	p.Primary = flags1&(1<<1) != 0
+	p.Weak = flags1&(1<<2) != 0
+	p.Required = flags1&(1<<4) != 0
+	p.Restricted = flags1&(1<<5) != 0
+	if flags1&(1<<3) != 0 {
+		p.UntilDate = d.PopInt()
+	} else {
+		p.UntilDate = *new(int32)
+	}
 	return d.CheckErr()
 }
 
@@ -6206,6 +6448,9 @@ func (p *Authorization) MarshalTL(e *tl.Encoder) error {
 	if p.Unconfirmed {
 		flags1 |= 1 << 5
 	}
+	if p.SimBindPrimary {
+		flags1 |= 1 << 6
+	}
 	e.PutCRC(0xad01d61d)
 	e.PutUint(flags1)
 	e.PutLong(p.Hash)
@@ -6233,6 +6478,7 @@ func (p *Authorization) DecodeTL(d *tl.Decoder) error {
 	p.EncryptedRequestsDisabled = flags1&(1<<3) != 0
 	p.CallRequestsDisabled = flags1&(1<<4) != 0
 	p.Unconfirmed = flags1&(1<<5) != 0
+	p.SimBindPrimary = flags1&(1<<6) != 0
 	p.Hash = d.PopLong()
 	p.DeviceModel = d.PopString()
 	p.Platform = d.PopString()
@@ -7769,6 +8015,66 @@ func (p *BotPreviewMedia) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*BotProfileWidget) NewTLObject() tl.Object { return new(BotProfileWidget) }
+
+func (p *BotProfileWidget) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.CanQuery {
+		flags1 |= 1 << 0
+	}
+	if p.BackgroundQuery {
+		flags1 |= 1 << 1
+	}
+	if p.PublicData != "" {
+		flags1 |= 1 << 2
+	}
+	if p.PublicDataHash != 0 {
+		flags1 |= 1 << 2
+	}
+	if p.ChatData != "" {
+		flags1 |= 1 << 3
+	}
+	e.PutCRC(0x7c1a8022)
+	e.PutUint(flags1)
+	e.PutMessage(p.Payload)
+	if flags1&(1<<2) != 0 {
+		e.PutString(p.PublicData)
+	}
+	if flags1&(1<<2) != 0 {
+		e.PutLong(p.PublicDataHash)
+	}
+	if flags1&(1<<3) != 0 {
+		e.PutString(p.ChatData)
+	}
+	return e.CheckErr()
+}
+
+func (p *BotProfileWidget) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.CanQuery = flags1&(1<<0) != 0
+	p.BackgroundQuery = flags1&(1<<1) != 0
+	p.Payload = d.PopMessage()
+	if flags1&(1<<2) != 0 {
+		p.PublicData = d.PopString()
+	} else {
+		p.PublicData = *new(string)
+	}
+	if flags1&(1<<2) != 0 {
+		p.PublicDataHash = d.PopLong()
+	} else {
+		p.PublicDataHash = *new(int64)
+	}
+	if flags1&(1<<3) != 0 {
+		p.ChatData = d.PopString()
+	} else {
+		p.ChatData = *new(string)
+	}
+	return d.CheckErr()
+}
+
 func (*BotVerification) NewTLObject() tl.Object { return new(BotVerification) }
 
 func (p *BotVerification) MarshalTL(e *tl.Encoder) error {
@@ -8149,6 +8455,55 @@ func (p *BotsEditPreviewMediaParams) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*BotsEditProfileWidgetChatDataParams) NewTLObject() tl.Object {
+	return new(BotsEditProfileWidgetChatDataParams)
+}
+
+func (p *BotsEditProfileWidgetChatDataParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xfcc22359)
+	e.PutObject(p.UserID)
+	e.PutString(p.ChatData)
+	return e.CheckErr()
+}
+
+func (p *BotsEditProfileWidgetChatDataParams) DecodeTL(d *tl.Decoder) error {
+	p.UserID = tl.PopObjectAs[InputUser](d)
+	p.ChatData = d.PopString()
+	return d.CheckErr()
+}
+
+func (*BotsEditProfileWidgetDataParams) NewTLObject() tl.Object {
+	return new(BotsEditProfileWidgetDataParams)
+}
+
+func (p *BotsEditProfileWidgetDataParams) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.CacheTime != 0 {
+		flags1 |= 1 << 0
+	}
+	e.PutCRC(0x35ff9572)
+	e.PutUint(flags1)
+	if flags1&(1<<0) != 0 {
+		e.PutInt(p.CacheTime)
+	}
+	e.PutString(p.PublicData)
+	return e.CheckErr()
+}
+
+func (p *BotsEditProfileWidgetDataParams) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	if flags1&(1<<0) != 0 {
+		p.CacheTime = d.PopInt()
+	} else {
+		p.CacheTime = *new(int32)
+	}
+	p.PublicData = d.PopString()
+	return d.CheckErr()
+}
+
 func (*BotsExportBotTokenParams) NewTLObject() tl.Object { return new(BotsExportBotTokenParams) }
 
 func (p *BotsExportBotTokenParams) MarshalTL(e *tl.Encoder) error {
@@ -8314,6 +8669,42 @@ func (p *BotsGetPreviewMediasParams) MarshalTL(e *tl.Encoder) error {
 
 func (p *BotsGetPreviewMediasParams) DecodeTL(d *tl.Decoder) error {
 	p.Bot = tl.PopObjectAs[InputUser](d)
+	return d.CheckErr()
+}
+
+func (*BotsGetProfileWidgetPublicDataParams) NewTLObject() tl.Object {
+	return new(BotsGetProfileWidgetPublicDataParams)
+}
+
+func (p *BotsGetProfileWidgetPublicDataParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x72a0d773)
+	e.PutObject(p.Bot)
+	e.PutLong(p.Hash)
+	return e.CheckErr()
+}
+
+func (p *BotsGetProfileWidgetPublicDataParams) DecodeTL(d *tl.Decoder) error {
+	p.Bot = tl.PopObjectAs[InputUser](d)
+	p.Hash = d.PopLong()
+	return d.CheckErr()
+}
+
+func (*BotsGetProfileWidgetQueryAnswerParams) NewTLObject() tl.Object {
+	return new(BotsGetProfileWidgetQueryAnswerParams)
+}
+
+func (p *BotsGetProfileWidgetQueryAnswerParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x85748074)
+	e.PutObject(p.Bot)
+	e.PutObject(p.QueryType)
+	e.PutMessage(p.Data)
+	return e.CheckErr()
+}
+
+func (p *BotsGetProfileWidgetQueryAnswerParams) DecodeTL(d *tl.Decoder) error {
+	p.Bot = tl.PopObjectAs[InputUser](d)
+	p.QueryType = tl.PopObjectAs[WidgetQueryType](d)
+	p.Data = d.PopMessage()
 	return d.CheckErr()
 }
 
@@ -8749,6 +9140,247 @@ func (p *BotsSetBotMenuButtonParams) MarshalTL(e *tl.Encoder) error {
 func (p *BotsSetBotMenuButtonParams) DecodeTL(d *tl.Decoder) error {
 	p.UserID = tl.PopObjectAs[InputUser](d)
 	p.Button = tl.PopObjectAs[BotMenuButton](d)
+	return d.CheckErr()
+}
+
+func (*BotsSetBotSettingsParams) NewTLObject() tl.Object { return new(BotsSetBotSettingsParams) }
+
+func (p *BotsSetBotSettingsParams) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.Bot != nil {
+		flags1 |= 1 << 0
+	}
+	if p.InlineMode {
+		flags1 |= 1 << 1
+	}
+	if p.InlinePlaceholder != "" {
+		flags1 |= 1 << 2
+	}
+	if p.InlineGeo {
+		flags1 |= 1 << 3
+	}
+	if p.InlineFeedback != 0 {
+		flags1 |= 1 << 4
+	}
+	if p.Nochats {
+		flags1 |= 1 << 5
+	}
+	if p.ChatHistory {
+		flags1 |= 1 << 6
+	}
+	if p.Business {
+		flags1 |= 1 << 7
+	}
+	if p.CanManageBots {
+		flags1 |= 1 << 8
+	}
+	if p.Guestchat {
+		flags1 |= 1 << 9
+	}
+	if p.Guard {
+		flags1 |= 1 << 10
+	}
+	if p.ForumView {
+		flags1 |= 1 << 11
+	}
+	if p.ForumCanManageTopics {
+		flags1 |= 1 << 12
+	}
+	if p.ForumSidebar {
+		flags1 |= 1 << 13
+	}
+	if p.BotToBotCommunicationMode {
+		flags1 |= 1 << 14
+	}
+	if p.CallbackMode != "" {
+		flags1 |= 1 << 15
+	}
+	if p.InlineModeSet {
+		flags1 |= 1 << 1
+	}
+	if p.InlineGeoSet {
+		flags1 |= 1 << 3
+	}
+	if p.NochatsSet {
+		flags1 |= 1 << 5
+	}
+	if p.ChatHistorySet {
+		flags1 |= 1 << 6
+	}
+	if p.BusinessSet {
+		flags1 |= 1 << 7
+	}
+	if p.CanManageBotsSet {
+		flags1 |= 1 << 8
+	}
+	if p.GuestchatSet {
+		flags1 |= 1 << 9
+	}
+	if p.GuardSet {
+		flags1 |= 1 << 10
+	}
+	if p.ForumViewSet {
+		flags1 |= 1 << 11
+	}
+	if p.ForumCanManageTopicsSet {
+		flags1 |= 1 << 12
+	}
+	if p.ForumSidebarSet {
+		flags1 |= 1 << 13
+	}
+	if p.BotToBotCommunicationModeSet {
+		flags1 |= 1 << 14
+	}
+	e.PutCRC(0x7cc0c0ca)
+	e.PutUint(flags1)
+	if flags1&(1<<0) != 0 {
+		e.PutObject(p.Bot)
+	}
+	if flags1&(1<<1) != 0 {
+		e.PutBool(p.InlineMode)
+	}
+	if flags1&(1<<2) != 0 {
+		e.PutString(p.InlinePlaceholder)
+	}
+	if flags1&(1<<3) != 0 {
+		e.PutBool(p.InlineGeo)
+	}
+	if flags1&(1<<4) != 0 {
+		e.PutInt(p.InlineFeedback)
+	}
+	if flags1&(1<<5) != 0 {
+		e.PutBool(p.Nochats)
+	}
+	if flags1&(1<<6) != 0 {
+		e.PutBool(p.ChatHistory)
+	}
+	if flags1&(1<<7) != 0 {
+		e.PutBool(p.Business)
+	}
+	if flags1&(1<<8) != 0 {
+		e.PutBool(p.CanManageBots)
+	}
+	if flags1&(1<<9) != 0 {
+		e.PutBool(p.Guestchat)
+	}
+	if flags1&(1<<10) != 0 {
+		e.PutBool(p.Guard)
+	}
+	if flags1&(1<<11) != 0 {
+		e.PutBool(p.ForumView)
+	}
+	if flags1&(1<<12) != 0 {
+		e.PutBool(p.ForumCanManageTopics)
+	}
+	if flags1&(1<<13) != 0 {
+		e.PutBool(p.ForumSidebar)
+	}
+	if flags1&(1<<14) != 0 {
+		e.PutBool(p.BotToBotCommunicationMode)
+	}
+	if flags1&(1<<15) != 0 {
+		e.PutString(p.CallbackMode)
+	}
+	return e.CheckErr()
+}
+
+func (p *BotsSetBotSettingsParams) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	if flags1&(1<<0) != 0 {
+		p.Bot = tl.PopObjectAs[InputUser](d)
+	} else {
+		p.Bot = *new(InputUser)
+	}
+	if flags1&(1<<1) != 0 {
+		p.InlineMode = d.PopBool()
+	} else {
+		p.InlineMode = *new(bool)
+	}
+	if flags1&(1<<2) != 0 {
+		p.InlinePlaceholder = d.PopString()
+	} else {
+		p.InlinePlaceholder = *new(string)
+	}
+	if flags1&(1<<3) != 0 {
+		p.InlineGeo = d.PopBool()
+	} else {
+		p.InlineGeo = *new(bool)
+	}
+	if flags1&(1<<4) != 0 {
+		p.InlineFeedback = d.PopInt()
+	} else {
+		p.InlineFeedback = *new(int32)
+	}
+	if flags1&(1<<5) != 0 {
+		p.Nochats = d.PopBool()
+	} else {
+		p.Nochats = *new(bool)
+	}
+	if flags1&(1<<6) != 0 {
+		p.ChatHistory = d.PopBool()
+	} else {
+		p.ChatHistory = *new(bool)
+	}
+	if flags1&(1<<7) != 0 {
+		p.Business = d.PopBool()
+	} else {
+		p.Business = *new(bool)
+	}
+	if flags1&(1<<8) != 0 {
+		p.CanManageBots = d.PopBool()
+	} else {
+		p.CanManageBots = *new(bool)
+	}
+	if flags1&(1<<9) != 0 {
+		p.Guestchat = d.PopBool()
+	} else {
+		p.Guestchat = *new(bool)
+	}
+	if flags1&(1<<10) != 0 {
+		p.Guard = d.PopBool()
+	} else {
+		p.Guard = *new(bool)
+	}
+	if flags1&(1<<11) != 0 {
+		p.ForumView = d.PopBool()
+	} else {
+		p.ForumView = *new(bool)
+	}
+	if flags1&(1<<12) != 0 {
+		p.ForumCanManageTopics = d.PopBool()
+	} else {
+		p.ForumCanManageTopics = *new(bool)
+	}
+	if flags1&(1<<13) != 0 {
+		p.ForumSidebar = d.PopBool()
+	} else {
+		p.ForumSidebar = *new(bool)
+	}
+	if flags1&(1<<14) != 0 {
+		p.BotToBotCommunicationMode = d.PopBool()
+	} else {
+		p.BotToBotCommunicationMode = *new(bool)
+	}
+	if flags1&(1<<15) != 0 {
+		p.CallbackMode = d.PopString()
+	} else {
+		p.CallbackMode = *new(string)
+	}
+	p.InlineModeSet = flags1&(1<<1) != 0
+	p.InlineGeoSet = flags1&(1<<3) != 0
+	p.NochatsSet = flags1&(1<<5) != 0
+	p.ChatHistorySet = flags1&(1<<6) != 0
+	p.BusinessSet = flags1&(1<<7) != 0
+	p.CanManageBotsSet = flags1&(1<<8) != 0
+	p.GuestchatSet = flags1&(1<<9) != 0
+	p.GuardSet = flags1&(1<<10) != 0
+	p.ForumViewSet = flags1&(1<<11) != 0
+	p.ForumCanManageTopicsSet = flags1&(1<<12) != 0
+	p.ForumSidebarSet = flags1&(1<<13) != 0
+	p.BotToBotCommunicationModeSet = flags1&(1<<14) != 0
 	return d.CheckErr()
 }
 
@@ -12587,6 +13219,23 @@ func (p *ChannelsEditBannedParams) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*ChannelsEditChannelNewsParams) NewTLObject() tl.Object {
+	return new(ChannelsEditChannelNewsParams)
+}
+
+func (p *ChannelsEditChannelNewsParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xd704f985)
+	e.PutObject(p.Channel)
+	e.PutBool(p.News)
+	return e.CheckErr()
+}
+
+func (p *ChannelsEditChannelNewsParams) DecodeTL(d *tl.Decoder) error {
+	p.Channel = tl.PopObjectAs[InputChannel](d)
+	p.News = d.PopBool()
+	return d.CheckErr()
+}
+
 func (*ChannelsEditLocationParams) NewTLObject() tl.Object { return new(ChannelsEditLocationParams) }
 
 func (p *ChannelsEditLocationParams) MarshalTL(e *tl.Encoder) error {
@@ -13047,12 +13696,22 @@ func (p *ChannelsInviteToChannelParams) DecodeTL(d *tl.Decoder) error {
 func (*ChannelsJoinChannelParams) NewTLObject() tl.Object { return new(ChannelsJoinChannelParams) }
 
 func (p *ChannelsJoinChannelParams) MarshalTL(e *tl.Encoder) error {
-	e.PutCRC(0x7f6a1e22)
+	var flags1 uint32
+	_ = flags1
+	if p.ForNews {
+		flags1 |= 1 << 0
+	}
+	e.PutCRC(0x416cb50c)
+	e.PutUint(flags1)
 	e.PutObject(p.Channel)
 	return e.CheckErr()
 }
 
 func (p *ChannelsJoinChannelParams) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.ForNews = flags1&(1<<0) != 0
 	p.Channel = tl.PopObjectAs[InputChannel](d)
 	return d.CheckErr()
 }
@@ -18815,6 +19474,9 @@ func (p *DialogObj) MarshalTL(e *tl.Encoder) error {
 	if p.ViewForumAsMessages {
 		flags1 |= 1 << 6
 	}
+	if p.Spam {
+		flags1 |= 1 << 7
+	}
 	if p.Pts != 0 {
 		flags1 |= 1 << 0
 	}
@@ -18860,6 +19522,7 @@ func (p *DialogObj) DecodeTL(d *tl.Decoder) error {
 	p.Pinned = flags1&(1<<2) != 0
 	p.UnreadMark = flags1&(1<<3) != 0
 	p.ViewForumAsMessages = flags1&(1<<6) != 0
+	p.Spam = flags1&(1<<7) != 0
 	p.Peer = tl.PopObjectAs[Peer](d)
 	p.TopMessage = d.PopInt()
 	p.ReadInboxMaxID = d.PopInt()
@@ -20909,6 +21572,1060 @@ func (p *FactCheck) DecodeTL(d *tl.Decoder) error {
 		p.Text = *new(*TextWithEntities)
 	}
 	p.Hash = d.PopLong()
+	return d.CheckErr()
+}
+
+func (*FeedDislikePostParams) NewTLObject() tl.Object { return new(FeedDislikePostParams) }
+
+func (p *FeedDislikePostParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x4d70175c)
+	e.PutObject(p.Peer)
+	e.PutInt(p.MsgID)
+	return e.CheckErr()
+}
+
+func (p *FeedDislikePostParams) DecodeTL(d *tl.Decoder) error {
+	p.Peer = tl.PopObjectAs[InputPeer](d)
+	p.MsgID = d.PopInt()
+	return d.CheckErr()
+}
+
+func (*FeedFeedMessagesNotModified) NewTLObject() tl.Object { return new(FeedFeedMessagesNotModified) }
+
+func (p *FeedFeedMessagesNotModified) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xc7a196e2)
+	e.PutObject(p.Settings)
+	return e.CheckErr()
+}
+
+func (p *FeedFeedMessagesNotModified) DecodeTL(d *tl.Decoder) error {
+	p.Settings = tl.PopObjectAs[*FeedSettings](d)
+	return d.CheckErr()
+}
+
+func (*FeedFeedMessagesObj) NewTLObject() tl.Object { return new(FeedFeedMessagesObj) }
+
+func (p *FeedFeedMessagesObj) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.MaxPosition != nil {
+		flags1 |= 1 << 0
+	}
+	if p.MinPosition != nil {
+		flags1 |= 1 << 1
+	}
+	if p.ReadMaxPosition != nil {
+		flags1 |= 1 << 2
+	}
+	e.PutCRC(0xb5704d14)
+	e.PutUint(flags1)
+	e.PutObject(p.Settings)
+	if flags1&(1<<0) != 0 {
+		e.PutObject(p.MaxPosition)
+	}
+	if flags1&(1<<1) != 0 {
+		e.PutObject(p.MinPosition)
+	}
+	if flags1&(1<<2) != 0 {
+		e.PutObject(p.ReadMaxPosition)
+	}
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Messages)))
+	for _, item := range p.Messages {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Chats)))
+	for _, item := range p.Chats {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Users)))
+	for _, item := range p.Users {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	return e.CheckErr()
+}
+
+func (p *FeedFeedMessagesObj) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.Settings = tl.PopObjectAs[*FeedSettings](d)
+	if flags1&(1<<0) != 0 {
+		p.MaxPosition = tl.PopObjectAs[*FeedPosition](d)
+	} else {
+		p.MaxPosition = *new(*FeedPosition)
+	}
+	if flags1&(1<<1) != 0 {
+		p.MinPosition = tl.PopObjectAs[*FeedPosition](d)
+	} else {
+		p.MinPosition = *new(*FeedPosition)
+	}
+	if flags1&(1<<2) != 0 {
+		p.ReadMaxPosition = tl.PopObjectAs[*FeedPosition](d)
+	} else {
+		p.ReadMaxPosition = *new(*FeedPosition)
+	}
+	{
+		n := d.PopVectorLen(reflect.TypeFor[Message]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Messages = make([]Message, n)
+		items := p.Messages
+		for i := range items {
+			items[i] = tl.PopObjectAs[Message](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	{
+		n := d.PopVectorLen(reflect.TypeFor[Chat]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Chats = make([]Chat, n)
+		items := p.Chats
+		for i := range items {
+			items[i] = tl.PopObjectAs[Chat](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	{
+		n := d.PopVectorLen(reflect.TypeFor[User]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Users = make([]User, n)
+		items := p.Users
+		for i := range items {
+			items[i] = tl.PopObjectAs[User](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	return d.CheckErr()
+}
+
+func (*FeedForYouFeed) NewTLObject() tl.Object { return new(FeedForYouFeed) }
+
+func (p *FeedForYouFeed) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.RecommendationID != 0 {
+		flags1 |= 1 << 0
+	}
+	e.PutCRC(0xbea16ebd)
+	e.PutUint(flags1)
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Items)))
+	for _, item := range p.Items {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Chats)))
+	for _, item := range p.Chats {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Users)))
+	for _, item := range p.Users {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	if flags1&(1<<0) != 0 {
+		e.PutLong(p.RecommendationID)
+	}
+	return e.CheckErr()
+}
+
+func (p *FeedForYouFeed) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	{
+		n := d.PopVectorLen(reflect.TypeFor[FeedItem]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Items = make([]FeedItem, n)
+		items := p.Items
+		for i := range items {
+			items[i] = tl.PopObjectAs[FeedItem](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	{
+		n := d.PopVectorLen(reflect.TypeFor[Chat]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Chats = make([]Chat, n)
+		items := p.Chats
+		for i := range items {
+			items[i] = tl.PopObjectAs[Chat](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	{
+		n := d.PopVectorLen(reflect.TypeFor[User]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Users = make([]User, n)
+		items := p.Users
+		for i := range items {
+			items[i] = tl.PopObjectAs[User](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	if flags1&(1<<0) != 0 {
+		p.RecommendationID = d.PopLong()
+	} else {
+		p.RecommendationID = *new(int64)
+	}
+	return d.CheckErr()
+}
+
+func (*FeedGetFeedParams) NewTLObject() tl.Object { return new(FeedGetFeedParams) }
+
+func (p *FeedGetFeedParams) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.OffsetToMaxRead {
+		flags1 |= 1 << 3
+	}
+	if p.Settings != nil {
+		flags1 |= 1 << 4
+	}
+	if p.OffsetPosition != nil {
+		flags1 |= 1 << 0
+	}
+	if p.MaxPosition != nil {
+		flags1 |= 1 << 1
+	}
+	if p.MinPosition != nil {
+		flags1 |= 1 << 2
+	}
+	e.PutCRC(0x9be28f71)
+	e.PutUint(flags1)
+	e.PutInt(p.FilterID)
+	if flags1&(1<<4) != 0 {
+		e.PutObject(p.Settings)
+	}
+	if flags1&(1<<0) != 0 {
+		e.PutObject(p.OffsetPosition)
+	}
+	e.PutInt(p.AddOffset)
+	e.PutInt(p.Limit)
+	if flags1&(1<<1) != 0 {
+		e.PutObject(p.MaxPosition)
+	}
+	if flags1&(1<<2) != 0 {
+		e.PutObject(p.MinPosition)
+	}
+	e.PutLong(p.Hash)
+	return e.CheckErr()
+}
+
+func (p *FeedGetFeedParams) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.OffsetToMaxRead = flags1&(1<<3) != 0
+	p.FilterID = d.PopInt()
+	if flags1&(1<<4) != 0 {
+		p.Settings = tl.PopObjectAs[*FeedSourcesSettings](d)
+	} else {
+		p.Settings = *new(*FeedSourcesSettings)
+	}
+	if flags1&(1<<0) != 0 {
+		p.OffsetPosition = tl.PopObjectAs[*FeedPosition](d)
+	} else {
+		p.OffsetPosition = *new(*FeedPosition)
+	}
+	p.AddOffset = d.PopInt()
+	p.Limit = d.PopInt()
+	if flags1&(1<<1) != 0 {
+		p.MaxPosition = tl.PopObjectAs[*FeedPosition](d)
+	} else {
+		p.MaxPosition = *new(*FeedPosition)
+	}
+	if flags1&(1<<2) != 0 {
+		p.MinPosition = tl.PopObjectAs[*FeedPosition](d)
+	} else {
+		p.MinPosition = *new(*FeedPosition)
+	}
+	p.Hash = d.PopLong()
+	return d.CheckErr()
+}
+
+func (*FeedGetForYouParams) NewTLObject() tl.Object { return new(FeedGetForYouParams) }
+
+func (p *FeedGetForYouParams) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.Refresh {
+		flags1 |= 1 << 1
+	}
+	if p.Query != "" {
+		flags1 |= 1 << 0
+	}
+	e.PutCRC(0x33b8e5eb)
+	e.PutUint(flags1)
+	if flags1&(1<<0) != 0 {
+		e.PutString(p.Query)
+	}
+	e.PutInt(p.Limit)
+	return e.CheckErr()
+}
+
+func (p *FeedGetForYouParams) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.Refresh = flags1&(1<<1) != 0
+	if flags1&(1<<0) != 0 {
+		p.Query = d.PopString()
+	} else {
+		p.Query = *new(string)
+	}
+	p.Limit = d.PopInt()
+	return d.CheckErr()
+}
+
+func (*FeedGetHiddenChannelsParams) NewTLObject() tl.Object { return new(FeedGetHiddenChannelsParams) }
+
+func (p *FeedGetHiddenChannelsParams) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.Query != "" {
+		flags1 |= 1 << 0
+	}
+	e.PutCRC(0xed7bf82b)
+	e.PutUint(flags1)
+	if flags1&(1<<0) != 0 {
+		e.PutString(p.Query)
+	}
+	e.PutString(p.Offset)
+	e.PutInt(p.Limit)
+	return e.CheckErr()
+}
+
+func (p *FeedGetHiddenChannelsParams) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	if flags1&(1<<0) != 0 {
+		p.Query = d.PopString()
+	} else {
+		p.Query = *new(string)
+	}
+	p.Offset = d.PopString()
+	p.Limit = d.PopInt()
+	return d.CheckErr()
+}
+
+func (*FeedGetInterestCategoriesParams) NewTLObject() tl.Object {
+	return new(FeedGetInterestCategoriesParams)
+}
+
+func (p *FeedGetInterestCategoriesParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xba7a1dba)
+	e.PutLong(p.Hash)
+	return e.CheckErr()
+}
+
+func (p *FeedGetInterestCategoriesParams) DecodeTL(d *tl.Decoder) error {
+	p.Hash = d.PopLong()
+	return d.CheckErr()
+}
+
+func (*FeedGetSettingsParams) NewTLObject() tl.Object { return new(FeedGetSettingsParams) }
+
+func (p *FeedGetSettingsParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xc840bdc7)
+	return e.CheckErr()
+}
+
+func (p *FeedGetSettingsParams) DecodeTL(d *tl.Decoder) error {
+	return d.CheckErr()
+}
+
+func (*FeedGetSponsoredMessagesParams) NewTLObject() tl.Object {
+	return new(FeedGetSponsoredMessagesParams)
+}
+
+func (p *FeedGetSponsoredMessagesParams) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.ForYou {
+		flags1 |= 1 << 0
+	}
+	e.PutCRC(0x87af16d4)
+	e.PutUint(flags1)
+	return e.CheckErr()
+}
+
+func (p *FeedGetSponsoredMessagesParams) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.ForYou = flags1&(1<<0) != 0
+	return d.CheckErr()
+}
+
+func (*FeedHiddenChannel) NewTLObject() tl.Object { return new(FeedHiddenChannel) }
+
+func (p *FeedHiddenChannel) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xb1e5b0c4)
+	e.PutObject(p.Peer)
+	e.PutInt(p.HiddenAt)
+	return e.CheckErr()
+}
+
+func (p *FeedHiddenChannel) DecodeTL(d *tl.Decoder) error {
+	p.Peer = tl.PopObjectAs[Peer](d)
+	p.HiddenAt = d.PopInt()
+	return d.CheckErr()
+}
+
+func (*FeedHiddenChannels) NewTLObject() tl.Object { return new(FeedHiddenChannels) }
+
+func (p *FeedHiddenChannels) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xa5c48fa)
+	e.PutInt(p.Count)
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Items)))
+	for _, item := range p.Items {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Chats)))
+	for _, item := range p.Chats {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Users)))
+	for _, item := range p.Users {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	e.PutString(p.NextOffset)
+	return e.CheckErr()
+}
+
+func (p *FeedHiddenChannels) DecodeTL(d *tl.Decoder) error {
+	p.Count = d.PopInt()
+	{
+		n := d.PopVectorLen(reflect.TypeFor[*FeedHiddenChannel]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Items = make([]*FeedHiddenChannel, n)
+		items := p.Items
+		for i := range items {
+			items[i] = tl.PopObjectAs[*FeedHiddenChannel](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	{
+		n := d.PopVectorLen(reflect.TypeFor[Chat]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Chats = make([]Chat, n)
+		items := p.Chats
+		for i := range items {
+			items[i] = tl.PopObjectAs[Chat](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	{
+		n := d.PopVectorLen(reflect.TypeFor[User]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Users = make([]User, n)
+		items := p.Users
+		for i := range items {
+			items[i] = tl.PopObjectAs[User](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	p.NextOffset = d.PopString()
+	return d.CheckErr()
+}
+
+func (*FeedInterestCategoriesNotModified) NewTLObject() tl.Object {
+	return new(FeedInterestCategoriesNotModified)
+}
+
+func (p *FeedInterestCategoriesNotModified) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x79cf2195)
+	return e.CheckErr()
+}
+
+func (p *FeedInterestCategoriesNotModified) DecodeTL(d *tl.Decoder) error {
+	return d.CheckErr()
+}
+
+func (*FeedInterestCategoriesObj) NewTLObject() tl.Object { return new(FeedInterestCategoriesObj) }
+
+func (p *FeedInterestCategoriesObj) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xecb62fa0)
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Categories)))
+	for _, item := range p.Categories {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Selected)))
+	for _, item := range p.Selected {
+		e.PutInt(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	return e.CheckErr()
+}
+
+func (p *FeedInterestCategoriesObj) DecodeTL(d *tl.Decoder) error {
+	{
+		n := d.PopVectorLen(reflect.TypeFor[*FeedInterestCategory]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Categories = make([]*FeedInterestCategory, n)
+		items := p.Categories
+		for i := range items {
+			items[i] = tl.PopObjectAs[*FeedInterestCategory](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	{
+		n := d.PopVectorLen(reflect.TypeFor[int32]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Selected = make([]int32, n)
+		items := p.Selected
+		for i := range items {
+			items[i] = d.PopInt()
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	return d.CheckErr()
+}
+
+func (*FeedInterestCategory) NewTLObject() tl.Object { return new(FeedInterestCategory) }
+
+func (p *FeedInterestCategory) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.Emoji != "" {
+		flags1 |= 1 << 0
+	}
+	if p.EmojiDocumentID != 0 {
+		flags1 |= 1 << 1
+	}
+	e.PutCRC(0x6c4666e3)
+	e.PutUint(flags1)
+	e.PutInt(p.ID)
+	e.PutString(p.Title)
+	if flags1&(1<<0) != 0 {
+		e.PutString(p.Emoji)
+	}
+	if flags1&(1<<1) != 0 {
+		e.PutLong(p.EmojiDocumentID)
+	}
+	return e.CheckErr()
+}
+
+func (p *FeedInterestCategory) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.ID = d.PopInt()
+	p.Title = d.PopString()
+	if flags1&(1<<0) != 0 {
+		p.Emoji = d.PopString()
+	} else {
+		p.Emoji = *new(string)
+	}
+	if flags1&(1<<1) != 0 {
+		p.EmojiDocumentID = d.PopLong()
+	} else {
+		p.EmojiDocumentID = *new(int64)
+	}
+	return d.CheckErr()
+}
+
+func (*FeedItemInterestCategories) NewTLObject() tl.Object { return new(FeedItemInterestCategories) }
+
+func (p *FeedItemInterestCategories) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x6be7187b)
+	return e.CheckErr()
+}
+
+func (p *FeedItemInterestCategories) DecodeTL(d *tl.Decoder) error {
+	return d.CheckErr()
+}
+
+func (*FeedItemMessage) NewTLObject() tl.Object { return new(FeedItemMessage) }
+
+func (p *FeedItemMessage) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x7e73b3a5)
+	e.PutObject(p.Message)
+	return e.CheckErr()
+}
+
+func (p *FeedItemMessage) DecodeTL(d *tl.Decoder) error {
+	p.Message = tl.PopObjectAs[Message](d)
+	return d.CheckErr()
+}
+
+func (*FeedItemMessageGroup) NewTLObject() tl.Object { return new(FeedItemMessageGroup) }
+
+func (p *FeedItemMessageGroup) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x652f4c71)
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Messages)))
+	for _, item := range p.Messages {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	return e.CheckErr()
+}
+
+func (p *FeedItemMessageGroup) DecodeTL(d *tl.Decoder) error {
+	{
+		n := d.PopVectorLen(reflect.TypeFor[Message]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Messages = make([]Message, n)
+		items := p.Messages
+		for i := range items {
+			items[i] = tl.PopObjectAs[Message](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	return d.CheckErr()
+}
+
+func (*FeedLikePostParams) NewTLObject() tl.Object { return new(FeedLikePostParams) }
+
+func (p *FeedLikePostParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x1b4b627e)
+	e.PutObject(p.Peer)
+	e.PutInt(p.MsgID)
+	return e.CheckErr()
+}
+
+func (p *FeedLikePostParams) DecodeTL(d *tl.Decoder) error {
+	p.Peer = tl.PopObjectAs[InputPeer](d)
+	p.MsgID = d.PopInt()
+	return d.CheckErr()
+}
+
+func (*FeedPosition) NewTLObject() tl.Object { return new(FeedPosition) }
+
+func (p *FeedPosition) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x5059dc73)
+	e.PutInt(p.Date)
+	e.PutObject(p.Peer)
+	e.PutInt(p.ID)
+	return e.CheckErr()
+}
+
+func (p *FeedPosition) DecodeTL(d *tl.Decoder) error {
+	p.Date = d.PopInt()
+	p.Peer = tl.PopObjectAs[Peer](d)
+	p.ID = d.PopInt()
+	return d.CheckErr()
+}
+
+func (*FeedReadFeedParams) NewTLObject() tl.Object { return new(FeedReadFeedParams) }
+
+func (p *FeedReadFeedParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xb436c1ff)
+	e.PutInt(p.FilterID)
+	e.PutObject(p.MaxPosition)
+	return e.CheckErr()
+}
+
+func (p *FeedReadFeedParams) DecodeTL(d *tl.Decoder) error {
+	p.FilterID = d.PopInt()
+	p.MaxPosition = tl.PopObjectAs[*FeedPosition](d)
+	return d.CheckErr()
+}
+
+func (*FeedSetChannelHiddenParams) NewTLObject() tl.Object { return new(FeedSetChannelHiddenParams) }
+
+func (p *FeedSetChannelHiddenParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x1e9646f1)
+	e.PutObject(p.Channel)
+	e.PutBool(p.Hidden)
+	return e.CheckErr()
+}
+
+func (p *FeedSetChannelHiddenParams) DecodeTL(d *tl.Decoder) error {
+	p.Channel = tl.PopObjectAs[InputChannel](d)
+	p.Hidden = d.PopBool()
+	return d.CheckErr()
+}
+
+func (*FeedSetExpandedViewParams) NewTLObject() tl.Object { return new(FeedSetExpandedViewParams) }
+
+func (p *FeedSetExpandedViewParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xd09bf9b7)
+	e.PutBool(p.ExpandedView)
+	return e.CheckErr()
+}
+
+func (p *FeedSetExpandedViewParams) DecodeTL(d *tl.Decoder) error {
+	p.ExpandedView = d.PopBool()
+	return d.CheckErr()
+}
+
+func (*FeedSetForYouSettingsParams) NewTLObject() tl.Object { return new(FeedSetForYouSettingsParams) }
+
+func (p *FeedSetForYouSettingsParams) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.TranslateToLang != "" {
+		flags1 |= 1 << 0
+	}
+	if p.DoNotTranslateLangs != nil {
+		flags1 |= 1 << 1
+	}
+	e.PutCRC(0xde270467)
+	e.PutUint(flags1)
+	if flags1&(1<<0) != 0 {
+		e.PutString(p.TranslateToLang)
+	}
+	if flags1&(1<<1) != 0 {
+		e.PutCRC(tl.CrcVector)
+		e.PutUint(uint32(len(p.DoNotTranslateLangs)))
+		for _, item := range p.DoNotTranslateLangs {
+			e.PutString(item)
+			if e.CheckErr() != nil {
+				return e.CheckErr()
+			}
+		}
+	}
+	return e.CheckErr()
+}
+
+func (p *FeedSetForYouSettingsParams) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	if flags1&(1<<0) != 0 {
+		p.TranslateToLang = d.PopString()
+	} else {
+		p.TranslateToLang = *new(string)
+	}
+	if flags1&(1<<1) != 0 {
+		{
+			n := d.PopVectorLen(reflect.TypeFor[string]().Size())
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+			p.DoNotTranslateLangs = make([]string, n)
+			items := p.DoNotTranslateLangs
+			for i := range items {
+				items[i] = d.PopString()
+				if d.CheckErr() != nil {
+					return d.CheckErr()
+				}
+			}
+		}
+	} else {
+		p.DoNotTranslateLangs = *new([]string)
+	}
+	return d.CheckErr()
+}
+
+func (*FeedSetInterestCategoriesParams) NewTLObject() tl.Object {
+	return new(FeedSetInterestCategoriesParams)
+}
+
+func (p *FeedSetInterestCategoriesParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x9f2958dc)
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.CategoryIds)))
+	for _, item := range p.CategoryIds {
+		e.PutInt(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	return e.CheckErr()
+}
+
+func (p *FeedSetInterestCategoriesParams) DecodeTL(d *tl.Decoder) error {
+	{
+		n := d.PopVectorLen(reflect.TypeFor[int32]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.CategoryIds = make([]int32, n)
+		items := p.CategoryIds
+		for i := range items {
+			items[i] = d.PopInt()
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	return d.CheckErr()
+}
+
+func (*FeedSetSelectedTabParams) NewTLObject() tl.Object { return new(FeedSetSelectedTabParams) }
+
+func (p *FeedSetSelectedTabParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xfc22dbd8)
+	e.PutBool(p.OpenAdded)
+	return e.CheckErr()
+}
+
+func (p *FeedSetSelectedTabParams) DecodeTL(d *tl.Decoder) error {
+	p.OpenAdded = d.PopBool()
+	return d.CheckErr()
+}
+
+func (*FeedSettings) NewTLObject() tl.Object { return new(FeedSettings) }
+
+func (p *FeedSettings) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.ExcludeArchive {
+		flags1 |= 1 << 0
+	}
+	if p.OpenAdded {
+		flags1 |= 1 << 1
+	}
+	if p.ExpandedView {
+		flags1 |= 1 << 4
+	}
+	if p.ForYouTranslateToLang != "" {
+		flags1 |= 1 << 2
+	}
+	if p.ForYouDoNotTranslateLangs != nil {
+		flags1 |= 1 << 3
+	}
+	e.PutCRC(0x721251fe)
+	e.PutUint(flags1)
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.FilterIds)))
+	for _, item := range p.FilterIds {
+		e.PutInt(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	if flags1&(1<<2) != 0 {
+		e.PutString(p.ForYouTranslateToLang)
+	}
+	if flags1&(1<<3) != 0 {
+		e.PutCRC(tl.CrcVector)
+		e.PutUint(uint32(len(p.ForYouDoNotTranslateLangs)))
+		for _, item := range p.ForYouDoNotTranslateLangs {
+			e.PutString(item)
+			if e.CheckErr() != nil {
+				return e.CheckErr()
+			}
+		}
+	}
+	return e.CheckErr()
+}
+
+func (p *FeedSettings) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.ExcludeArchive = flags1&(1<<0) != 0
+	p.OpenAdded = flags1&(1<<1) != 0
+	p.ExpandedView = flags1&(1<<4) != 0
+	{
+		n := d.PopVectorLen(reflect.TypeFor[int32]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.FilterIds = make([]int32, n)
+		items := p.FilterIds
+		for i := range items {
+			items[i] = d.PopInt()
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	if flags1&(1<<2) != 0 {
+		p.ForYouTranslateToLang = d.PopString()
+	} else {
+		p.ForYouTranslateToLang = *new(string)
+	}
+	if flags1&(1<<3) != 0 {
+		{
+			n := d.PopVectorLen(reflect.TypeFor[string]().Size())
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+			p.ForYouDoNotTranslateLangs = make([]string, n)
+			items := p.ForYouDoNotTranslateLangs
+			for i := range items {
+				items[i] = d.PopString()
+				if d.CheckErr() != nil {
+					return d.CheckErr()
+				}
+			}
+		}
+	} else {
+		p.ForYouDoNotTranslateLangs = *new([]string)
+	}
+	return d.CheckErr()
+}
+
+func (*FeedSourcesSettings) NewTLObject() tl.Object { return new(FeedSourcesSettings) }
+
+func (p *FeedSourcesSettings) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.ExcludeArchive {
+		flags1 |= 1 << 0
+	}
+	if p.FilterIds != nil {
+		flags1 |= 1 << 1
+	}
+	e.PutCRC(0x13e71cbc)
+	e.PutUint(flags1)
+	if flags1&(1<<1) != 0 {
+		e.PutCRC(tl.CrcVector)
+		e.PutUint(uint32(len(p.FilterIds)))
+		for _, item := range p.FilterIds {
+			e.PutInt(item)
+			if e.CheckErr() != nil {
+				return e.CheckErr()
+			}
+		}
+	}
+	return e.CheckErr()
+}
+
+func (p *FeedSourcesSettings) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.ExcludeArchive = flags1&(1<<0) != 0
+	if flags1&(1<<1) != 0 {
+		{
+			n := d.PopVectorLen(reflect.TypeFor[int32]().Size())
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+			p.FilterIds = make([]int32, n)
+			items := p.FilterIds
+			for i := range items {
+				items[i] = d.PopInt()
+				if d.CheckErr() != nil {
+					return d.CheckErr()
+				}
+			}
+		}
+	} else {
+		p.FilterIds = *new([]int32)
+	}
+	return d.CheckErr()
+}
+
+func (*FeedTranslatePostsParams) NewTLObject() tl.Object { return new(FeedTranslatePostsParams) }
+
+func (p *FeedTranslatePostsParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xe6d7795e)
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Posts)))
+	for _, item := range p.Posts {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	e.PutString(p.ToLang)
+	return e.CheckErr()
+}
+
+func (p *FeedTranslatePostsParams) DecodeTL(d *tl.Decoder) error {
+	{
+		n := d.PopVectorLen(reflect.TypeFor[InputFeedPost]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Posts = make([]InputFeedPost, n)
+		items := p.Posts
+		for i := range items {
+			items[i] = tl.PopObjectAs[InputFeedPost](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	p.ToLang = d.PopString()
 	return d.CheckErr()
 }
 
@@ -25590,6 +27307,136 @@ func (p *InputEncryptedFileUploaded) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*InputFeedEvent) NewTLObject() tl.Object { return new(InputFeedEvent) }
+
+func (p *InputFeedEvent) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.RecommendationID != 0 {
+		flags1 |= 1 << 0
+	}
+	if p.RecommendationRank != 0 {
+		flags1 |= 1 << 1
+	}
+	if p.RecommendationRole != "" {
+		flags1 |= 1 << 2
+	}
+	if p.Kind != "" {
+		flags1 |= 1 << 3
+	}
+	if p.DurationMs != 0 {
+		flags1 |= 1 << 4
+	}
+	if p.EventTime != 0 {
+		flags1 |= 1 << 5
+	}
+	if p.RandomID != 0 {
+		flags1 |= 1 << 6
+	}
+	e.PutCRC(0x6f89170e)
+	e.PutObject(p.Peer)
+	e.PutInt(p.MsgID)
+	e.PutString(p.Action)
+	e.PutString(p.Surface)
+	e.PutUint(flags1)
+	if flags1&(1<<0) != 0 {
+		e.PutLong(p.RecommendationID)
+	}
+	if flags1&(1<<1) != 0 {
+		e.PutInt(p.RecommendationRank)
+	}
+	if flags1&(1<<2) != 0 {
+		e.PutString(p.RecommendationRole)
+	}
+	if flags1&(1<<3) != 0 {
+		e.PutString(p.Kind)
+	}
+	if flags1&(1<<4) != 0 {
+		e.PutInt(p.DurationMs)
+	}
+	if flags1&(1<<5) != 0 {
+		e.PutInt(p.EventTime)
+	}
+	if flags1&(1<<6) != 0 {
+		e.PutLong(p.RandomID)
+	}
+	return e.CheckErr()
+}
+
+func (p *InputFeedEvent) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	p.Peer = tl.PopObjectAs[InputPeer](d)
+	p.MsgID = d.PopInt()
+	p.Action = d.PopString()
+	p.Surface = d.PopString()
+	flags1 = d.PopUint()
+	if flags1&(1<<0) != 0 {
+		p.RecommendationID = d.PopLong()
+	} else {
+		p.RecommendationID = *new(int64)
+	}
+	if flags1&(1<<1) != 0 {
+		p.RecommendationRank = d.PopInt()
+	} else {
+		p.RecommendationRank = *new(int32)
+	}
+	if flags1&(1<<2) != 0 {
+		p.RecommendationRole = d.PopString()
+	} else {
+		p.RecommendationRole = *new(string)
+	}
+	if flags1&(1<<3) != 0 {
+		p.Kind = d.PopString()
+	} else {
+		p.Kind = *new(string)
+	}
+	if flags1&(1<<4) != 0 {
+		p.DurationMs = d.PopInt()
+	} else {
+		p.DurationMs = *new(int32)
+	}
+	if flags1&(1<<5) != 0 {
+		p.EventTime = d.PopInt()
+	} else {
+		p.EventTime = *new(int32)
+	}
+	if flags1&(1<<6) != 0 {
+		p.RandomID = d.PopLong()
+	} else {
+		p.RandomID = *new(int64)
+	}
+	return d.CheckErr()
+}
+
+func (*InputFeedPostObj) NewTLObject() tl.Object { return new(InputFeedPostObj) }
+
+func (p *InputFeedPostObj) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x86083459)
+	e.PutObject(p.Peer)
+	e.PutInt(p.MsgID)
+	return e.CheckErr()
+}
+
+func (p *InputFeedPostObj) DecodeTL(d *tl.Decoder) error {
+	p.Peer = tl.PopObjectAs[InputPeer](d)
+	p.MsgID = d.PopInt()
+	return d.CheckErr()
+}
+
+func (*InputFeedPostText) NewTLObject() tl.Object { return new(InputFeedPostText) }
+
+func (p *InputFeedPostText) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xebbccfce)
+	e.PutObject(p.Text)
+	return e.CheckErr()
+}
+
+func (p *InputFeedPostText) DecodeTL(d *tl.Decoder) error {
+	p.Text = tl.PopObjectAs[*TextWithEntities](d)
+	return d.CheckErr()
+}
+
 func (*InputFileBig) NewTLObject() tl.Object { return new(InputFileBig) }
 
 func (p *InputFileBig) MarshalTL(e *tl.Encoder) error {
@@ -27289,23 +29136,84 @@ func (p *InputMessagePinned) DecodeTL(d *tl.Decoder) error {
 func (*InputMessageReadMetric) NewTLObject() tl.Object { return new(InputMessageReadMetric) }
 
 func (p *InputMessageReadMetric) MarshalTL(e *tl.Encoder) error {
-	e.PutCRC(0x402b4495)
+	var flags1 uint32
+	_ = flags1
+	if p.RecommendationID != 0 {
+		flags1 |= 1 << 0
+	}
+	if p.RecommendationRank != 0 {
+		flags1 |= 1 << 1
+	}
+	if p.RecommendationRole != "" {
+		flags1 |= 1 << 2
+	}
+	if p.Surface != "" {
+		flags1 |= 1 << 3
+	}
+	if p.EventTime != 0 {
+		flags1 |= 1 << 4
+	}
+	e.PutCRC(0xea8fc40d)
 	e.PutInt(p.MsgID)
 	e.PutLong(p.ViewID)
 	e.PutInt(p.TimeInViewMs)
 	e.PutInt(p.ActiveTimeInViewMs)
 	e.PutInt(p.HeightToViewportRatioPermille)
 	e.PutInt(p.SeenRangeRatioPermille)
+	e.PutUint(flags1)
+	if flags1&(1<<0) != 0 {
+		e.PutLong(p.RecommendationID)
+	}
+	if flags1&(1<<1) != 0 {
+		e.PutInt(p.RecommendationRank)
+	}
+	if flags1&(1<<2) != 0 {
+		e.PutString(p.RecommendationRole)
+	}
+	if flags1&(1<<3) != 0 {
+		e.PutString(p.Surface)
+	}
+	if flags1&(1<<4) != 0 {
+		e.PutInt(p.EventTime)
+	}
 	return e.CheckErr()
 }
 
 func (p *InputMessageReadMetric) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
 	p.MsgID = d.PopInt()
 	p.ViewID = d.PopLong()
 	p.TimeInViewMs = d.PopInt()
 	p.ActiveTimeInViewMs = d.PopInt()
 	p.HeightToViewportRatioPermille = d.PopInt()
 	p.SeenRangeRatioPermille = d.PopInt()
+	flags1 = d.PopUint()
+	if flags1&(1<<0) != 0 {
+		p.RecommendationID = d.PopLong()
+	} else {
+		p.RecommendationID = *new(int64)
+	}
+	if flags1&(1<<1) != 0 {
+		p.RecommendationRank = d.PopInt()
+	} else {
+		p.RecommendationRank = *new(int32)
+	}
+	if flags1&(1<<2) != 0 {
+		p.RecommendationRole = d.PopString()
+	} else {
+		p.RecommendationRole = *new(string)
+	}
+	if flags1&(1<<3) != 0 {
+		p.Surface = d.PopString()
+	} else {
+		p.Surface = *new(string)
+	}
+	if flags1&(1<<4) != 0 {
+		p.EventTime = d.PopInt()
+	} else {
+		p.EventTime = *new(int32)
+	}
 	return d.CheckErr()
 }
 
@@ -29169,6 +31077,321 @@ func (p *InputShareThemeGift) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*InputSimBindDiagnosticEvent) NewTLObject() tl.Object { return new(InputSimBindDiagnosticEvent) }
+
+func (p *InputSimBindDiagnosticEvent) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.SimPresent {
+		flags1 |= 1 << 11
+	}
+	if p.SimChanged {
+		flags1 |= 1 << 12
+	}
+	if p.CorrelationID != "" {
+		flags1 |= 1 << 14
+	}
+	if p.Subscriptions != nil {
+		flags1 |= 1 << 0
+	}
+	if p.ActiveSubscriptionCount != 0 {
+		flags1 |= 1 << 1
+	}
+	if p.BackgroundSeconds != 0 {
+		flags1 |= 1 << 2
+	}
+	if p.CheckDurationMs != 0 {
+		flags1 |= 1 << 3
+	}
+	if p.Reason != "" {
+		flags1 |= 1 << 4
+	}
+	if p.UiEvent != "" {
+		flags1 |= 1 << 5
+	}
+	if p.LocalBoundSubscriptionID != 0 {
+		flags1 |= 1 << 6
+	}
+	if p.CodeEntry != "" {
+		flags1 |= 1 << 7
+	}
+	if p.RetrieverResult != "" {
+		flags1 |= 1 << 8
+	}
+	if p.RetrieverError != "" {
+		flags1 |= 1 << 15
+	}
+	if p.CachedStateAgeSeconds != 0 {
+		flags1 |= 1 << 9
+	}
+	if p.LastServerOutcome != "" {
+		flags1 |= 1 << 10
+	}
+	if p.Sim != nil {
+		flags1 |= 1 << 13
+	}
+	e.PutCRC(0xca57b6f6)
+	e.PutUint(flags1)
+	e.PutString(p.EventID)
+	if flags1&(1<<14) != 0 {
+		e.PutString(p.CorrelationID)
+	}
+	e.PutString(p.Trigger)
+	e.PutString(p.Network)
+	e.PutInt(p.ClientDate)
+	if flags1&(1<<0) != 0 {
+		e.PutCRC(tl.CrcVector)
+		e.PutUint(uint32(len(p.Subscriptions)))
+		for _, item := range p.Subscriptions {
+			e.PutObject(item)
+			if e.CheckErr() != nil {
+				return e.CheckErr()
+			}
+		}
+	}
+	if flags1&(1<<1) != 0 {
+		e.PutInt(p.ActiveSubscriptionCount)
+	}
+	if flags1&(1<<2) != 0 {
+		e.PutInt(p.BackgroundSeconds)
+	}
+	if flags1&(1<<3) != 0 {
+		e.PutInt(p.CheckDurationMs)
+	}
+	if flags1&(1<<4) != 0 {
+		e.PutString(p.Reason)
+	}
+	if flags1&(1<<5) != 0 {
+		e.PutString(p.UiEvent)
+	}
+	if flags1&(1<<6) != 0 {
+		e.PutInt(p.LocalBoundSubscriptionID)
+	}
+	if flags1&(1<<7) != 0 {
+		e.PutString(p.CodeEntry)
+	}
+	if flags1&(1<<8) != 0 {
+		e.PutString(p.RetrieverResult)
+	}
+	if flags1&(1<<15) != 0 {
+		e.PutString(p.RetrieverError)
+	}
+	if flags1&(1<<9) != 0 {
+		e.PutInt(p.CachedStateAgeSeconds)
+	}
+	if flags1&(1<<10) != 0 {
+		e.PutString(p.LastServerOutcome)
+	}
+	if flags1&(1<<13) != 0 {
+		e.PutObject(p.Sim)
+	}
+	return e.CheckErr()
+}
+
+func (p *InputSimBindDiagnosticEvent) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.SimPresent = flags1&(1<<11) != 0
+	p.SimChanged = flags1&(1<<12) != 0
+	p.EventID = d.PopString()
+	if flags1&(1<<14) != 0 {
+		p.CorrelationID = d.PopString()
+	} else {
+		p.CorrelationID = *new(string)
+	}
+	p.Trigger = d.PopString()
+	p.Network = d.PopString()
+	p.ClientDate = d.PopInt()
+	if flags1&(1<<0) != 0 {
+		{
+			n := d.PopVectorLen(reflect.TypeFor[*InputSimBindDiagnosticSubscription]().Size())
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+			p.Subscriptions = make([]*InputSimBindDiagnosticSubscription, n)
+			items := p.Subscriptions
+			for i := range items {
+				items[i] = tl.PopObjectAs[*InputSimBindDiagnosticSubscription](d)
+				if d.CheckErr() != nil {
+					return d.CheckErr()
+				}
+			}
+		}
+	} else {
+		p.Subscriptions = *new([]*InputSimBindDiagnosticSubscription)
+	}
+	if flags1&(1<<1) != 0 {
+		p.ActiveSubscriptionCount = d.PopInt()
+	} else {
+		p.ActiveSubscriptionCount = *new(int32)
+	}
+	if flags1&(1<<2) != 0 {
+		p.BackgroundSeconds = d.PopInt()
+	} else {
+		p.BackgroundSeconds = *new(int32)
+	}
+	if flags1&(1<<3) != 0 {
+		p.CheckDurationMs = d.PopInt()
+	} else {
+		p.CheckDurationMs = *new(int32)
+	}
+	if flags1&(1<<4) != 0 {
+		p.Reason = d.PopString()
+	} else {
+		p.Reason = *new(string)
+	}
+	if flags1&(1<<5) != 0 {
+		p.UiEvent = d.PopString()
+	} else {
+		p.UiEvent = *new(string)
+	}
+	if flags1&(1<<6) != 0 {
+		p.LocalBoundSubscriptionID = d.PopInt()
+	} else {
+		p.LocalBoundSubscriptionID = *new(int32)
+	}
+	if flags1&(1<<7) != 0 {
+		p.CodeEntry = d.PopString()
+	} else {
+		p.CodeEntry = *new(string)
+	}
+	if flags1&(1<<8) != 0 {
+		p.RetrieverResult = d.PopString()
+	} else {
+		p.RetrieverResult = *new(string)
+	}
+	if flags1&(1<<15) != 0 {
+		p.RetrieverError = d.PopString()
+	} else {
+		p.RetrieverError = *new(string)
+	}
+	if flags1&(1<<9) != 0 {
+		p.CachedStateAgeSeconds = d.PopInt()
+	} else {
+		p.CachedStateAgeSeconds = *new(int32)
+	}
+	if flags1&(1<<10) != 0 {
+		p.LastServerOutcome = d.PopString()
+	} else {
+		p.LastServerOutcome = *new(string)
+	}
+	if flags1&(1<<13) != 0 {
+		p.Sim = tl.PopObjectAs[*InputSimInfo](d)
+	} else {
+		p.Sim = *new(*InputSimInfo)
+	}
+	return d.CheckErr()
+}
+
+func (*InputSimBindDiagnosticSubscription) NewTLObject() tl.Object {
+	return new(InputSimBindDiagnosticSubscription)
+}
+
+func (p *InputSimBindDiagnosticSubscription) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.SlotIndex != 0 {
+		flags1 |= 1 << 0
+	}
+	if p.SimState != 0 {
+		flags1 |= 1 << 1
+	}
+	if p.HomeMccMnc != "" {
+		flags1 |= 1 << 2
+	}
+	e.PutCRC(0x24ece61c)
+	e.PutUint(flags1)
+	e.PutInt(p.SubscriptionID)
+	if flags1&(1<<0) != 0 {
+		e.PutInt(p.SlotIndex)
+	}
+	if flags1&(1<<1) != 0 {
+		e.PutInt(p.SimState)
+	}
+	if flags1&(1<<2) != 0 {
+		e.PutString(p.HomeMccMnc)
+	}
+	return e.CheckErr()
+}
+
+func (p *InputSimBindDiagnosticSubscription) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.SubscriptionID = d.PopInt()
+	if flags1&(1<<0) != 0 {
+		p.SlotIndex = d.PopInt()
+	} else {
+		p.SlotIndex = *new(int32)
+	}
+	if flags1&(1<<1) != 0 {
+		p.SimState = d.PopInt()
+	} else {
+		p.SimState = *new(int32)
+	}
+	if flags1&(1<<2) != 0 {
+		p.HomeMccMnc = d.PopString()
+	} else {
+		p.HomeMccMnc = *new(string)
+	}
+	return d.CheckErr()
+}
+
+func (*InputSimInfo) NewTLObject() tl.Object { return new(InputSimInfo) }
+
+func (p *InputSimInfo) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.Ambiguous {
+		flags1 |= 1 << 1
+	}
+	if p.SubscriptionID != 0 {
+		flags1 |= 1 << 0
+	}
+	if p.Carrier != "" {
+		flags1 |= 1 << 2
+	}
+	if p.IosToken != "" {
+		flags1 |= 1 << 3
+	}
+	e.PutCRC(0xaa73cfff)
+	e.PutUint(flags1)
+	if flags1&(1<<0) != 0 {
+		e.PutInt(p.SubscriptionID)
+	}
+	if flags1&(1<<2) != 0 {
+		e.PutString(p.Carrier)
+	}
+	if flags1&(1<<3) != 0 {
+		e.PutString(p.IosToken)
+	}
+	return e.CheckErr()
+}
+
+func (p *InputSimInfo) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.Ambiguous = flags1&(1<<1) != 0
+	if flags1&(1<<0) != 0 {
+		p.SubscriptionID = d.PopInt()
+	} else {
+		p.SubscriptionID = *new(int32)
+	}
+	if flags1&(1<<2) != 0 {
+		p.Carrier = d.PopString()
+	} else {
+		p.Carrier = *new(string)
+	}
+	if flags1&(1<<3) != 0 {
+		p.IosToken = d.PopString()
+	} else {
+		p.IosToken = *new(string)
+	}
+	return d.CheckErr()
+}
+
 func (*InputSingleMedia) NewTLObject() tl.Object { return new(InputSingleMedia) }
 
 func (p *InputSingleMedia) MarshalTL(e *tl.Encoder) error {
@@ -30502,6 +32725,56 @@ func (p *Invoice) DecodeTL(d *tl.Decoder) error {
 	} else {
 		p.SubscriptionPeriod = *new(int32)
 	}
+	return d.CheckErr()
+}
+
+func (*InvokeAfterMsgParams) NewTLObject() tl.Object { return new(InvokeAfterMsgParams) }
+
+func (p *InvokeAfterMsgParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xcb9f372d)
+	e.PutLong(p.MsgID)
+	e.PutObject(p.Query)
+	return e.CheckErr()
+}
+
+func (p *InvokeAfterMsgParams) DecodeTL(d *tl.Decoder) error {
+	p.MsgID = d.PopLong()
+	p.Query = tl.PopObjectAs[tl.Object](d)
+	return d.CheckErr()
+}
+
+func (*InvokeAfterMsgsParams) NewTLObject() tl.Object { return new(InvokeAfterMsgsParams) }
+
+func (p *InvokeAfterMsgsParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x3dc4b4f0)
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.MsgIDs)))
+	for _, item := range p.MsgIDs {
+		e.PutLong(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	e.PutObject(p.Query)
+	return e.CheckErr()
+}
+
+func (p *InvokeAfterMsgsParams) DecodeTL(d *tl.Decoder) error {
+	{
+		n := d.PopVectorLen(reflect.TypeFor[int64]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.MsgIDs = make([]int64, n)
+		items := p.MsgIDs
+		for i := range items {
+			items[i] = d.PopLong()
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	p.Query = tl.PopObjectAs[tl.Object](d)
 	return d.CheckErr()
 }
 
@@ -43332,6 +45605,19 @@ func (p *MessagesGetUnreadReactionsParams) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*MessagesGetVoipModelsParams) NewTLObject() tl.Object { return new(MessagesGetVoipModelsParams) }
+
+func (p *MessagesGetVoipModelsParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x208de40b)
+	e.PutInt(p.Version)
+	return e.CheckErr()
+}
+
+func (p *MessagesGetVoipModelsParams) DecodeTL(d *tl.Decoder) error {
+	p.Version = d.PopInt()
+	return d.CheckErr()
+}
+
 func (*MessagesGetWebPageParams) NewTLObject() tl.Object { return new(MessagesGetWebPageParams) }
 
 func (p *MessagesGetWebPageParams) MarshalTL(e *tl.Encoder) error {
@@ -45425,6 +47711,41 @@ func (p *MessagesReportEncryptedSpamParams) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*MessagesReportFeedEventsParams) NewTLObject() tl.Object {
+	return new(MessagesReportFeedEventsParams)
+}
+
+func (p *MessagesReportFeedEventsParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xe4a2d5d0)
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.Events)))
+	for _, item := range p.Events {
+		e.PutObject(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	return e.CheckErr()
+}
+
+func (p *MessagesReportFeedEventsParams) DecodeTL(d *tl.Decoder) error {
+	{
+		n := d.PopVectorLen(reflect.TypeFor[*InputFeedEvent]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.Events = make([]*InputFeedEvent, n)
+		items := p.Events
+		for i := range items {
+			items[i] = tl.PopObjectAs[*InputFeedEvent](d)
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	return d.CheckErr()
+}
+
 func (*MessagesReportMessagesDeliveryParams) NewTLObject() tl.Object {
 	return new(MessagesReportMessagesDeliveryParams)
 }
@@ -45486,6 +47807,19 @@ func (p *MessagesReportMusicListenParams) MarshalTL(e *tl.Encoder) error {
 func (p *MessagesReportMusicListenParams) DecodeTL(d *tl.Decoder) error {
 	p.ID = tl.PopObjectAs[InputDocument](d)
 	p.ListenedDuration = d.PopInt()
+	return d.CheckErr()
+}
+
+func (*MessagesReportNotSpamParams) NewTLObject() tl.Object { return new(MessagesReportNotSpamParams) }
+
+func (p *MessagesReportNotSpamParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xcbc097bb)
+	e.PutObject(p.Peer)
+	return e.CheckErr()
+}
+
+func (p *MessagesReportNotSpamParams) DecodeTL(d *tl.Decoder) error {
+	p.Peer = tl.PopObjectAs[InputPeer](d)
 	return d.CheckErr()
 }
 
@@ -48760,7 +51094,10 @@ func (p *MessagesSponsoredMessagesObj) MarshalTL(e *tl.Encoder) error {
 	if p.BetweenDelay != 0 {
 		flags1 |= 1 << 2
 	}
-	e.PutCRC(0xffda656d)
+	if p.FirstAfterPosts != 0 {
+		flags1 |= 1 << 3
+	}
+	e.PutCRC(0x9aa4ce9f)
 	e.PutUint(flags1)
 	if flags1&(1<<0) != 0 {
 		e.PutInt(p.PostsBetween)
@@ -48770,6 +51107,9 @@ func (p *MessagesSponsoredMessagesObj) MarshalTL(e *tl.Encoder) error {
 	}
 	if flags1&(1<<2) != 0 {
 		e.PutInt(p.BetweenDelay)
+	}
+	if flags1&(1<<3) != 0 {
+		e.PutInt(p.FirstAfterPosts)
 	}
 	e.PutCRC(tl.CrcVector)
 	e.PutUint(uint32(len(p.Messages)))
@@ -48816,6 +51156,11 @@ func (p *MessagesSponsoredMessagesObj) DecodeTL(d *tl.Decoder) error {
 		p.BetweenDelay = d.PopInt()
 	} else {
 		p.BetweenDelay = *new(int32)
+	}
+	if flags1&(1<<3) != 0 {
+		p.FirstAfterPosts = d.PopInt()
+	} else {
+		p.FirstAfterPosts = *new(int32)
 	}
 	{
 		n := d.PopVectorLen(reflect.TypeFor[*SponsoredMessage]().Size())
@@ -53906,6 +56251,124 @@ func (p *PaymentsGetPremiumGiftCodeOptionsParams) DecodeTL(d *tl.Decoder) error 
 	return d.CheckErr()
 }
 
+func (*PaymentsGetResaleStarGiftsMergedParams) NewTLObject() tl.Object {
+	return new(PaymentsGetResaleStarGiftsMergedParams)
+}
+
+func (p *PaymentsGetResaleStarGiftsMergedParams) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.SortByPrice {
+		flags1 |= 1 << 1
+	}
+	if p.SortByNum {
+		flags1 |= 1 << 2
+	}
+	if p.SortDesc {
+		flags1 |= 1 << 4
+	}
+	if p.StarsOnly {
+		flags1 |= 1 << 5
+	}
+	if p.TonOnly {
+		flags1 |= 1 << 6
+	}
+	if p.AttributesHash != 0 {
+		flags1 |= 1 << 0
+	}
+	if p.Attributes != nil {
+		flags1 |= 1 << 3
+	}
+	if p.Query != "" {
+		flags1 |= 1 << 7
+	}
+	e.PutCRC(0x6d2df2ad)
+	e.PutUint(flags1)
+	if flags1&(1<<0) != 0 {
+		e.PutLong(p.AttributesHash)
+	}
+	e.PutCRC(tl.CrcVector)
+	e.PutUint(uint32(len(p.GiftIds)))
+	for _, item := range p.GiftIds {
+		e.PutLong(item)
+		if e.CheckErr() != nil {
+			return e.CheckErr()
+		}
+	}
+	if flags1&(1<<3) != 0 {
+		e.PutCRC(tl.CrcVector)
+		e.PutUint(uint32(len(p.Attributes)))
+		for _, item := range p.Attributes {
+			e.PutObject(item)
+			if e.CheckErr() != nil {
+				return e.CheckErr()
+			}
+		}
+	}
+	if flags1&(1<<7) != 0 {
+		e.PutString(p.Query)
+	}
+	e.PutString(p.Offset)
+	e.PutInt(p.Limit)
+	return e.CheckErr()
+}
+
+func (p *PaymentsGetResaleStarGiftsMergedParams) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.SortByPrice = flags1&(1<<1) != 0
+	p.SortByNum = flags1&(1<<2) != 0
+	p.SortDesc = flags1&(1<<4) != 0
+	p.StarsOnly = flags1&(1<<5) != 0
+	p.TonOnly = flags1&(1<<6) != 0
+	if flags1&(1<<0) != 0 {
+		p.AttributesHash = d.PopLong()
+	} else {
+		p.AttributesHash = *new(int64)
+	}
+	{
+		n := d.PopVectorLen(reflect.TypeFor[int64]().Size())
+		if d.CheckErr() != nil {
+			return d.CheckErr()
+		}
+		p.GiftIds = make([]int64, n)
+		items := p.GiftIds
+		for i := range items {
+			items[i] = d.PopLong()
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+		}
+	}
+	if flags1&(1<<3) != 0 {
+		{
+			n := d.PopVectorLen(reflect.TypeFor[StarGiftAttributeID]().Size())
+			if d.CheckErr() != nil {
+				return d.CheckErr()
+			}
+			p.Attributes = make([]StarGiftAttributeID, n)
+			items := p.Attributes
+			for i := range items {
+				items[i] = tl.PopObjectAs[StarGiftAttributeID](d)
+				if d.CheckErr() != nil {
+					return d.CheckErr()
+				}
+			}
+		}
+	} else {
+		p.Attributes = *new([]StarGiftAttributeID)
+	}
+	if flags1&(1<<7) != 0 {
+		p.Query = d.PopString()
+	} else {
+		p.Query = *new(string)
+	}
+	p.Offset = d.PopString()
+	p.Limit = d.PopInt()
+	return d.CheckErr()
+}
+
 func (*PaymentsGetResaleStarGiftsParams) NewTLObject() tl.Object {
 	return new(PaymentsGetResaleStarGiftsParams)
 }
@@ -57747,6 +60210,9 @@ func (p *PeerSettings) MarshalTL(e *tl.Encoder) error {
 	if p.BusinessBotCanReply {
 		flags1 |= 1 << 12
 	}
+	if p.Spam {
+		flags1 |= 1 << 21
+	}
 	if p.GeoDistance != 0 {
 		flags1 |= 1 << 6
 	}
@@ -57839,6 +60305,7 @@ func (p *PeerSettings) DecodeTL(d *tl.Decoder) error {
 	p.RequestChatBroadcast = flags1&(1<<10) != 0
 	p.BusinessBotPaused = flags1&(1<<11) != 0
 	p.BusinessBotCanReply = flags1&(1<<12) != 0
+	p.Spam = flags1&(1<<21) != 0
 	if flags1&(1<<6) != 0 {
 		p.GeoDistance = d.PopInt()
 	} else {
@@ -65565,6 +68032,9 @@ func (p *StarGiftObj) MarshalTL(e *tl.Encoder) error {
 	if p.Auction {
 		flags1 |= 1 << 11
 	}
+	if p.New {
+		flags1 |= 1 << 14
+	}
 	if p.AvailabilityRemains != 0 {
 		flags1 |= 1 << 0
 	}
@@ -65687,6 +68157,7 @@ func (p *StarGiftObj) DecodeTL(d *tl.Decoder) error {
 	p.LimitedPerUser = flags1&(1<<8) != 0
 	p.PeerColorAvailable = flags1&(1<<10) != 0
 	p.Auction = flags1&(1<<11) != 0
+	p.New = flags1&(1<<14) != 0
 	p.ID = d.PopLong()
 	p.Sticker = tl.PopObjectAs[Document](d)
 	p.Stars = d.PopLong()
@@ -73076,6 +75547,87 @@ func (p *UpdateBotPrecheckoutQuery) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*UpdateBotProfileWidget) NewTLObject() tl.Object { return new(UpdateBotProfileWidget) }
+
+func (p *UpdateBotProfileWidget) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.Widget != nil {
+		flags1 |= 1 << 0
+	}
+	e.PutCRC(0x8ecbfbed)
+	e.PutUint(flags1)
+	e.PutLong(p.BotID)
+	if flags1&(1<<0) != 0 {
+		e.PutObject(p.Widget)
+	}
+	return e.CheckErr()
+}
+
+func (p *UpdateBotProfileWidget) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.BotID = d.PopLong()
+	if flags1&(1<<0) != 0 {
+		p.Widget = tl.PopObjectAs[*BotProfileWidget](d)
+	} else {
+		p.Widget = *new(*BotProfileWidget)
+	}
+	return d.CheckErr()
+}
+
+func (*UpdateBotProfileWidgetData) NewTLObject() tl.Object { return new(UpdateBotProfileWidgetData) }
+
+func (p *UpdateBotProfileWidgetData) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xe8c61aa8)
+	e.PutLong(p.BotID)
+	e.PutString(p.ChatData)
+	return e.CheckErr()
+}
+
+func (p *UpdateBotProfileWidgetData) DecodeTL(d *tl.Decoder) error {
+	p.BotID = d.PopLong()
+	p.ChatData = d.PopString()
+	return d.CheckErr()
+}
+
+func (*UpdateBotProfileWidgetQuery) NewTLObject() tl.Object { return new(UpdateBotProfileWidgetQuery) }
+
+func (p *UpdateBotProfileWidgetQuery) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.WalletCard != nil {
+		flags1 |= 1 << 0
+	}
+	e.PutCRC(0xa9e0f526)
+	e.PutUint(flags1)
+	e.PutLong(p.QueryID)
+	e.PutObject(p.QueryType)
+	e.PutLong(p.UserID)
+	e.PutMessage(p.Data)
+	if flags1&(1<<0) != 0 {
+		e.PutObject(p.WalletCard)
+	}
+	return e.CheckErr()
+}
+
+func (p *UpdateBotProfileWidgetQuery) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.QueryID = d.PopLong()
+	p.QueryType = tl.PopObjectAs[WidgetQueryType](d)
+	p.UserID = d.PopLong()
+	p.Data = d.PopMessage()
+	if flags1&(1<<0) != 0 {
+		p.WalletCard = tl.PopObjectAs[*WalletCard](d)
+	} else {
+		p.WalletCard = *new(*WalletCard)
+	}
+	return d.CheckErr()
+}
+
 func (*UpdateBotPurchasedPaidMedia) NewTLObject() tl.Object { return new(UpdateBotPurchasedPaidMedia) }
 
 func (p *UpdateBotPurchasedPaidMedia) MarshalTL(e *tl.Encoder) error {
@@ -74635,6 +77187,19 @@ func (p *UpdateFolderPeers) DecodeTL(d *tl.Decoder) error {
 	}
 	p.Pts = d.PopInt()
 	p.PtsCount = d.PopInt()
+	return d.CheckErr()
+}
+
+func (*UpdateForYouSettings) NewTLObject() tl.Object { return new(UpdateForYouSettings) }
+
+func (p *UpdateForYouSettings) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xb61725ae)
+	e.PutObject(p.Settings)
+	return e.CheckErr()
+}
+
+func (p *UpdateForYouSettings) DecodeTL(d *tl.Decoder) error {
+	p.Settings = tl.PopObjectAs[*FeedSettings](d)
 	return d.CheckErr()
 }
 
@@ -76307,6 +78872,49 @@ func (p *UpdateReadFeaturedStickers) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*UpdateReadFeed) NewTLObject() tl.Object { return new(UpdateReadFeed) }
+
+func (p *UpdateReadFeed) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.UnreadCount != 0 {
+		flags1 |= 1 << 0
+	}
+	if p.UnreadMutedCount != 0 {
+		flags1 |= 1 << 0
+	}
+	e.PutCRC(0x74585fb1)
+	e.PutUint(flags1)
+	e.PutInt(p.FilterID)
+	e.PutObject(p.MaxPosition)
+	if flags1&(1<<0) != 0 {
+		e.PutInt(p.UnreadCount)
+	}
+	if flags1&(1<<0) != 0 {
+		e.PutInt(p.UnreadMutedCount)
+	}
+	return e.CheckErr()
+}
+
+func (p *UpdateReadFeed) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.FilterID = d.PopInt()
+	p.MaxPosition = tl.PopObjectAs[*FeedPosition](d)
+	if flags1&(1<<0) != 0 {
+		p.UnreadCount = d.PopInt()
+	} else {
+		p.UnreadCount = *new(int32)
+	}
+	if flags1&(1<<0) != 0 {
+		p.UnreadMutedCount = d.PopInt()
+	} else {
+		p.UnreadMutedCount = *new(int32)
+	}
+	return d.CheckErr()
+}
+
 func (*UpdateReadHistoryInbox) NewTLObject() tl.Object { return new(UpdateReadHistoryInbox) }
 
 func (p *UpdateReadHistoryInbox) MarshalTL(e *tl.Encoder) error {
@@ -77031,6 +79639,19 @@ func (p *UpdateShortSentMessage) DecodeTL(d *tl.Decoder) error {
 	} else {
 		p.TtlPeriod = *new(int32)
 	}
+	return d.CheckErr()
+}
+
+func (*UpdateSimBindState) NewTLObject() tl.Object { return new(UpdateSimBindState) }
+
+func (p *UpdateSimBindState) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xc5adbac5)
+	e.PutObject(p.State)
+	return e.CheckErr()
+}
+
+func (p *UpdateSimBindState) DecodeTL(d *tl.Decoder) error {
+	p.State = tl.PopObjectAs[*AccountSimBindState](d)
 	return d.CheckErr()
 }
 
@@ -79015,7 +81636,10 @@ func (p *UserFull) MarshalTL(e *tl.Encoder) error {
 	if p.ShareTheme != nil {
 		flags2 |= 1 << 27
 	}
-	e.PutCRC(0xb90c2afd)
+	if p.BotProfileWidget != nil {
+		flags2 |= 1 << 28
+	}
+	e.PutCRC(0x12c774ad)
 	e.PutUint(flags1)
 	e.PutUint(flags2)
 	e.PutLong(p.ID)
@@ -79129,6 +81753,9 @@ func (p *UserFull) MarshalTL(e *tl.Encoder) error {
 	}
 	if flags2&(1<<27) != 0 {
 		e.PutObject(p.ShareTheme)
+	}
+	if flags2&(1<<28) != 0 {
+		e.PutObject(p.BotProfileWidget)
 	}
 	return e.CheckErr()
 }
@@ -79343,6 +81970,11 @@ func (p *UserFull) DecodeTL(d *tl.Decoder) error {
 		p.ShareTheme = tl.PopObjectAs[ShareTheme](d)
 	} else {
 		p.ShareTheme = *new(ShareTheme)
+	}
+	if flags2&(1<<28) != 0 {
+		p.BotProfileWidget = tl.PopObjectAs[*BotProfileWidget](d)
+	} else {
+		p.BotProfileWidget = *new(*BotProfileWidget)
 	}
 	return d.CheckErr()
 }
@@ -80455,6 +83087,21 @@ func (p *VideoSizeStickerMarkup) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*VoipModel) NewTLObject() tl.Object { return new(VoipModel) }
+
+func (p *VoipModel) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x1736aece)
+	e.PutObject(p.Document)
+	e.PutInt(p.Version)
+	return e.CheckErr()
+}
+
+func (p *VoipModel) DecodeTL(d *tl.Decoder) error {
+	p.Document = tl.PopObjectAs[Document](d)
+	p.Version = d.PopInt()
+	return d.CheckErr()
+}
+
 func (*WallPaperNoFile) NewTLObject() tl.Object { return new(WallPaperNoFile) }
 
 func (p *WallPaperNoFile) MarshalTL(e *tl.Encoder) error {
@@ -80983,6 +83630,17 @@ func (p *WalletGetProofChallengeParams) MarshalTL(e *tl.Encoder) error {
 }
 
 func (p *WalletGetProofChallengeParams) DecodeTL(d *tl.Decoder) error {
+	return d.CheckErr()
+}
+
+func (*WalletGetStakingInfoParams) NewTLObject() tl.Object { return new(WalletGetStakingInfoParams) }
+
+func (p *WalletGetStakingInfoParams) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0xa75d90fb)
+	return e.CheckErr()
+}
+
+func (p *WalletGetStakingInfoParams) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
@@ -81859,6 +84517,81 @@ func (p *WalletSetCardStickersParams) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*WalletStakeParams) NewTLObject() tl.Object { return new(WalletStakeParams) }
+
+func (p *WalletStakeParams) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.StakeAll {
+		flags1 |= 1 << 0
+	}
+	e.PutCRC(0x321d6b4f)
+	e.PutUint(flags1)
+	e.PutLong(p.Amount)
+	return e.CheckErr()
+}
+
+func (p *WalletStakeParams) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.StakeAll = flags1&(1<<0) != 0
+	p.Amount = d.PopLong()
+	return d.CheckErr()
+}
+
+func (*WalletStakingInfo) NewTLObject() tl.Object { return new(WalletStakingInfo) }
+
+func (p *WalletStakingInfo) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.Halted {
+		flags1 |= 1 << 0
+	}
+	if p.DepositsClosed {
+		flags1 |= 1 << 1
+	}
+	e.PutCRC(0x77f36bf3)
+	e.PutUint(flags1)
+	e.PutDouble(p.Apr)
+	e.PutLong(p.Staked)
+	e.PutLong(p.Available)
+	e.PutLong(p.PendingTon)
+	e.PutInt(p.RoundClosesAt)
+	return e.CheckErr()
+}
+
+func (p *WalletStakingInfo) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.Halted = flags1&(1<<0) != 0
+	p.DepositsClosed = flags1&(1<<1) != 0
+	p.Apr = d.PopDouble()
+	p.Staked = d.PopLong()
+	p.Available = d.PopLong()
+	p.PendingTon = d.PopLong()
+	p.RoundClosesAt = d.PopInt()
+	return d.CheckErr()
+}
+
+func (*WalletStakingPrepared) NewTLObject() tl.Object { return new(WalletStakingPrepared) }
+
+func (p *WalletStakingPrepared) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x3ea23faf)
+	e.PutString(p.Destination)
+	e.PutLong(p.Value)
+	e.PutMessage(p.Body)
+	return e.CheckErr()
+}
+
+func (p *WalletStakingPrepared) DecodeTL(d *tl.Decoder) error {
+	p.Destination = d.PopString()
+	p.Value = d.PopLong()
+	p.Body = d.PopMessage()
+	return d.CheckErr()
+}
+
 func (*WalletStateEmpty) NewTLObject() tl.Object { return new(WalletStateEmpty) }
 
 func (p *WalletStateEmpty) MarshalTL(e *tl.Encoder) error {
@@ -82446,6 +85179,21 @@ func (p *WalletTransactionPeerOnramp) DecodeTL(d *tl.Decoder) error {
 	return d.CheckErr()
 }
 
+func (*WalletTransactionPeerStaking) NewTLObject() tl.Object {
+	return new(WalletTransactionPeerStaking)
+}
+
+func (p *WalletTransactionPeerStaking) MarshalTL(e *tl.Encoder) error {
+	e.PutCRC(0x9f7783f7)
+	e.PutUint(uint32(p.Action))
+	return e.CheckErr()
+}
+
+func (p *WalletTransactionPeerStaking) DecodeTL(d *tl.Decoder) error {
+	p.Action = WalletStakingAction(d.PopUint())
+	return d.CheckErr()
+}
+
 func (*WalletTransactionPeerTelegramGift) NewTLObject() tl.Object {
 	return new(WalletTransactionPeerTelegramGift)
 }
@@ -82607,6 +85355,29 @@ func (p *WalletTransactions) DecodeTL(d *tl.Decoder) error {
 			}
 		}
 	}
+	return d.CheckErr()
+}
+
+func (*WalletUnstakeParams) NewTLObject() tl.Object { return new(WalletUnstakeParams) }
+
+func (p *WalletUnstakeParams) MarshalTL(e *tl.Encoder) error {
+	var flags1 uint32
+	_ = flags1
+	if p.WithdrawAll {
+		flags1 |= 1 << 0
+	}
+	e.PutCRC(0xf46f432c)
+	e.PutUint(flags1)
+	e.PutLong(p.Amount)
+	return e.CheckErr()
+}
+
+func (p *WalletUnstakeParams) DecodeTL(d *tl.Decoder) error {
+	var flags1 uint32
+	_ = flags1
+	flags1 = d.PopUint()
+	p.WithdrawAll = flags1&(1<<0) != 0
+	p.Amount = d.PopLong()
 	return d.CheckErr()
 }
 
