@@ -420,6 +420,29 @@ func (e TopPeerCategory) String() string {
 
 func (e TopPeerCategory) CRC() uint32 { return uint32(e) }
 
+type WalletStakingAction uint32
+
+const (
+	WalletStakingActionDeposit         WalletStakingAction = 0x55b9ed3b
+	WalletStakingActionWithdraw        WalletStakingAction = 0xf18bd73
+	WalletStakingActionWithdrawPending WalletStakingAction = 0x34e46ca8
+)
+
+func (e WalletStakingAction) String() string {
+	switch e {
+	case WalletStakingAction(0x55b9ed3b):
+		return "walletStakingActionDeposit"
+	case WalletStakingAction(0xf18bd73):
+		return "walletStakingActionWithdraw"
+	case WalletStakingAction(0x34e46ca8):
+		return "walletStakingActionWithdrawPending"
+	default:
+		return "<UNKNOWN WalletStakingAction>"
+	}
+}
+
+func (e WalletStakingAction) CRC() uint32 { return uint32(e) }
+
 type AuthCodeType uint32
 
 const (

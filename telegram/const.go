@@ -5,7 +5,7 @@ import (
 )
 
 const (
-	ApiVersion = 234
+	ApiVersion = 237
 	Version    = "v1.8.4"
 
 	ModeAbridged           = "modeAbridged"

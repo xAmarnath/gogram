@@ -311,6 +311,7 @@ func (*BotInlineMessageMediaWebPage) FlagIndex() int {
 
 func (*BotInlineMessageMediaWebPage) ImplementsBotInlineMessage() {}
 
+// Used by inline bots to send a rich message
 type BotInlineMessageRichMessage struct {
 	ReplyMarkup ReplyMarkup `tl:"flag:2"`
 	RichMessage *RichMessage
@@ -345,6 +346,7 @@ func (*BotInlineMessageText) FlagIndex() int {
 
 func (*BotInlineMessageText) ImplementsBotInlineMessage() {}
 
+// An inline result containing a widget, that must be shown as a non-interactive preview
 type BotInlineMessageWidget struct {
 	InvertMedia    bool `tl:"flag:5,encoded_in_bitflags"`
 	Width          int32
@@ -491,6 +493,8 @@ type ButtonType interface {
 	tl.Object
 	ImplementsButtonType()
 }
+
+// Button that sends its own text when pressed, see reply keyboard buttons for more info.
 type ButtonTypeDefault struct{}
 
 func (*ButtonTypeDefault) CRC() uint32 {
@@ -499,6 +503,7 @@ func (*ButtonTypeDefault) CRC() uint32 {
 
 func (*ButtonTypeDefault) ImplementsButtonType() {}
 
+// Button that requests the user's geolocation, see reply keyboard buttons for more info.
 type ButtonTypeRequestGeoLocation struct{}
 
 func (*ButtonTypeRequestGeoLocation) CRC() uint32 {
@@ -507,6 +512,7 @@ func (*ButtonTypeRequestGeoLocation) CRC() uint32 {
 
 func (*ButtonTypeRequestGeoLocation) ImplementsButtonType() {}
 
+// Button that prompts the user to share one or more peers with the bot, see peer requests for the full flow.
 type ButtonTypeRequestPeer struct {
 	ButtonID    int32
 	PeerType    RequestPeerType
@@ -523,6 +529,7 @@ func (*ButtonTypeRequestPeer) FlagIndex() int {
 
 func (*ButtonTypeRequestPeer) ImplementsButtonType() {}
 
+// Button that requests the user's phone number, see reply keyboard buttons for more info.
 type ButtonTypeRequestPhone struct{}
 
 func (*ButtonTypeRequestPhone) CRC() uint32 {
@@ -531,6 +538,7 @@ func (*ButtonTypeRequestPhone) CRC() uint32 {
 
 func (*ButtonTypeRequestPhone) ImplementsButtonType() {}
 
+// Button that requests a poll from the user, see reply keyboard buttons for more info.
 type ButtonTypeRequestPoll struct {
 	Quiz bool `tl:"flag:0"`
 }
@@ -545,6 +553,7 @@ func (*ButtonTypeRequestPoll) FlagIndex() int {
 
 func (*ButtonTypeRequestPoll) ImplementsButtonType() {}
 
+// Button that opens a Keyboard Button Mini App.
 type ButtonTypeSimpleWebView struct {
 	URL string
 }
@@ -555,6 +564,7 @@ func (*ButtonTypeSimpleWebView) CRC() uint32 {
 
 func (*ButtonTypeSimpleWebView) ImplementsButtonType() {}
 
+// Used by bots to send a button of type buttonTypeRequestPeer, see peer requests for the full flow.
 type InputButtonTypeRequestPeer struct {
 	NameRequested     bool `tl:"flag:0,encoded_in_bitflags"`
 	UsernameRequested bool `tl:"flag:1,encoded_in_bitflags"`
@@ -875,9 +885,9 @@ func (*ChannelAdminLogEventActionExportedInviteRevoke) ImplementsChannelAdminLog
 
 // A participant's tag was changed.
 type ChannelAdminLogEventActionParticipantEditRank struct {
-	UserID   int64  // The user ID.
-	PrevRank string // The previous tag.
-	NewRank  string // The new tag.
+	UserID   int64
+	PrevRank string
+	NewRank  string
 }
 
 func (*ChannelAdminLogEventActionParticipantEditRank) CRC() uint32 {
@@ -1246,10 +1256,10 @@ type ChannelParticipant interface {
 
 // Channel/supergroup participant
 type ChannelParticipantObj struct {
-	UserID                int64  // Participant user ID
-	Date                  int32  // Date joined
-	SubscriptionUntilDate int32  `tl:"flag:0"` // If set, contains the expiration date of the current Telegram Star subscription period for the specified participant.
-	Rank                  string `tl:"flag:2"` // The participant's tag.
+	UserID                int64
+	Date                  int32
+	SubscriptionUntilDate int32  `tl:"flag:0"`
+	Rank                  string `tl:"flag:2"`
 }
 
 func (*ChannelParticipantObj) CRC() uint32 {
@@ -1264,14 +1274,14 @@ func (*ChannelParticipantObj) ImplementsChannelParticipant() {}
 
 // Admin
 type ChannelParticipantAdmin struct {
-	CanEdit     bool             `tl:"flag:0,encoded_in_bitflags"` // Can this admin promote other admins with the same permissions?
-	Self        bool             `tl:"flag:1,encoded_in_bitflags"` // Is this the current user
-	UserID      int64            // Admin user ID
-	InviterID   int64            `tl:"flag:1"` // User that invited the admin to the channel/group
-	PromotedBy  int64            // User that promoted the user to admin
-	Date        int32            // When did the user join
-	AdminRights *ChatAdminRights // Admin rights
-	Rank        string           `tl:"flag:2"` // The participant's tag, defaults to "Admin" if not set.
+	CanEdit     bool `tl:"flag:0,encoded_in_bitflags"`
+	Self        bool `tl:"flag:1,encoded_in_bitflags"`
+	UserID      int64
+	InviterID   int64 `tl:"flag:1"`
+	PromotedBy  int64
+	Date        int32
+	AdminRights *ChatAdminRights
+	Rank        string `tl:"flag:2"`
 }
 
 func (*ChannelParticipantAdmin) CRC() uint32 {
@@ -1286,12 +1296,12 @@ func (*ChannelParticipantAdmin) ImplementsChannelParticipant() {}
 
 // Banned/kicked user
 type ChannelParticipantBanned struct {
-	Left         bool              `tl:"flag:0,encoded_in_bitflags"` // Whether the user has left the group
-	Peer         Peer              // The banned peer
-	KickedBy     int64             // User was kicked by the specified admin
-	Date         int32             // When did the user join the group
-	BannedRights *ChatBannedRights // Banned rights
-	Rank         string            `tl:"flag:2"` // The participant's tag.
+	Left         bool `tl:"flag:0,encoded_in_bitflags"`
+	Peer         Peer
+	KickedBy     int64
+	Date         int32
+	BannedRights *ChatBannedRights
+	Rank         string `tl:"flag:2"`
 }
 
 func (*ChannelParticipantBanned) CRC() uint32 {
@@ -1306,9 +1316,9 @@ func (*ChannelParticipantBanned) ImplementsChannelParticipant() {}
 
 // Channel/supergroup creator
 type ChannelParticipantCreator struct {
-	UserID      int64            // User ID
-	AdminRights *ChatAdminRights // Creator admin rights
-	Rank        string           `tl:"flag:0"` // The participant's tag, defaults to "Owner" if not set.
+	UserID      int64
+	AdminRights *ChatAdminRights
+	Rank        string `tl:"flag:0"`
 }
 
 func (*ChannelParticipantCreator) CRC() uint32 {
@@ -1334,12 +1344,12 @@ func (*ChannelParticipantLeft) ImplementsChannelParticipant() {}
 
 // Myself
 type ChannelParticipantSelf struct {
-	ViaRequest            bool   `tl:"flag:0,encoded_in_bitflags"` // Whether I joined upon specific approval of an admin
-	UserID                int64  // User ID
-	InviterID             int64  // User that invited me to the channel/supergroup
-	Date                  int32  // When did I join the channel/supergroup
-	SubscriptionUntilDate int32  `tl:"flag:1"` // If set, contains the expiration date of the current Telegram Star subscription period for the specified participant.
-	Rank                  string `tl:"flag:2"` // The participant's tag.
+	ViaRequest            bool `tl:"flag:0,encoded_in_bitflags"`
+	UserID                int64
+	InviterID             int64
+	Date                  int32
+	SubscriptionUntilDate int32  `tl:"flag:1"`
+	Rank                  string `tl:"flag:2"`
 }
 
 func (*ChannelParticipantSelf) CRC() uint32 {
@@ -1593,6 +1603,7 @@ func (*ChatForbidden) CRC() uint32 {
 
 func (*ChatForbidden) ImplementsChat() {}
 
+// Represents a community.
 type Community struct {
 	Creator             bool `tl:"flag:0,encoded_in_bitflags"`
 	Left                bool `tl:"flag:2,encoded_in_bitflags"`
@@ -1621,6 +1632,7 @@ func (*Community) FlagIndex2() int {
 
 func (*Community) ImplementsChat() {}
 
+// Represents a community the current user cannot access, for example because they were banned.
 type CommunityForbidden struct {
 	ID         int64
 	AccessHash int64 `tl:"flag:13"`
@@ -1764,6 +1776,7 @@ func (*ChatFullObj) FlagIndex() int {
 
 func (*ChatFullObj) ImplementsChatFull() {}
 
+// Full information about a community.
 type CommunityFull struct {
 	ID                      int64
 	About                   string
@@ -1852,10 +1865,10 @@ type ChatParticipant interface {
 
 // Basic group member (not usable by supergroups).
 type ChatParticipantObj struct {
-	UserID    int64  // Member user ID
-	InviterID int64  // ID of the user that added the member to the group
-	Date      int32  // Date added to the group
-	Rank      string `tl:"flag:0"` // The participant's tag.
+	UserID    int64
+	InviterID int64
+	Date      int32
+	Rank      string `tl:"flag:0"`
 }
 
 func (*ChatParticipantObj) CRC() uint32 {
@@ -1870,10 +1883,10 @@ func (*ChatParticipantObj) ImplementsChatParticipant() {}
 
 // Basic group admin (not usable by supergroups).
 type ChatParticipantAdmin struct {
-	UserID    int64  // ID of a group member that is admin
-	InviterID int64  // ID of the user that added the member to the group
-	Date      int32  // Date when the user was added
-	Rank      string `tl:"flag:0"` // The participant's tag.
+	UserID    int64
+	InviterID int64
+	Date      int32
+	Rank      string `tl:"flag:0"`
 }
 
 func (*ChatParticipantAdmin) CRC() uint32 {
@@ -1888,8 +1901,8 @@ func (*ChatParticipantAdmin) ImplementsChatParticipant() {}
 
 // Represents the creator of the basic group
 type ChatParticipantCreator struct {
-	UserID int64  // ID of the user that created the group
-	Rank   string `tl:"flag:0"` // The participant's tag.
+	UserID int64
+	Rank   string `tl:"flag:0"`
 }
 
 func (*ChatParticipantCreator) CRC() uint32 {
@@ -2043,22 +2056,23 @@ type Dialog interface {
 
 // Chat
 type DialogObj struct {
-	Pinned               bool                `tl:"flag:2,encoded_in_bitflags"` // Is the dialog pinned
-	UnreadMark           bool                `tl:"flag:3,encoded_in_bitflags"` // Whether the chat was manually marked as unread
-	ViewForumAsMessages  bool                `tl:"flag:6,encoded_in_bitflags"` // Users may also choose to display messages from all topics of a forum as if they were sent to a normal group, using a "View as messages" setting in the local client. This setting only affects the current account, and is synced to other logged in sessions using the channels.toggleViewForumAsMessages method; invoking this method will update the value of this flag.
-	Peer                 Peer                // The chat
-	TopMessage           int32               // The latest message ID
-	ReadInboxMaxID       int32               // Position up to which all incoming messages are read.
-	ReadOutboxMaxID      int32               // Position up to which all outgoing messages are read.
-	UnreadCount          int32               // Number of unread messages
-	UnreadMentionsCount  int32               // Number of unread mentions
-	UnreadReactionsCount int32               // Number of unread reactions to messages you sent
-	UnreadPollVotesCount int32               // Number of unread votes cast in non-anonymous polls owned by the user in this dialog.
-	NotifySettings       *PeerNotifySettings // Notification settings
-	Pts                  int32               `tl:"flag:0"` // PTS
-	Draft                DraftMessage        `tl:"flag:1"` // Message draft
-	FolderID             int32               `tl:"flag:4"` // Peer folder ID, for more info click here
-	TtlPeriod            int32               `tl:"flag:5"` // Time-to-live of all messages sent in this dialog
+	Pinned               bool `tl:"flag:2,encoded_in_bitflags"`
+	UnreadMark           bool `tl:"flag:3,encoded_in_bitflags"`
+	ViewForumAsMessages  bool `tl:"flag:6,encoded_in_bitflags"`
+	Spam                 bool `tl:"flag:7,encoded_in_bitflags"`
+	Peer                 Peer
+	TopMessage           int32
+	ReadInboxMaxID       int32
+	ReadOutboxMaxID      int32
+	UnreadCount          int32
+	UnreadMentionsCount  int32
+	UnreadReactionsCount int32
+	UnreadPollVotesCount int32
+	NotifySettings       *PeerNotifySettings
+	Pts                  int32        `tl:"flag:0"`
+	Draft                DraftMessage `tl:"flag:1"`
+	FolderID             int32        `tl:"flag:4"`
+	TtlPeriod            int32        `tl:"flag:5"`
 }
 
 func (*DialogObj) CRC() uint32 {
@@ -2071,6 +2085,7 @@ func (*DialogObj) FlagIndex() int {
 
 func (*DialogObj) ImplementsDialog() {}
 
+// A community collapsed into a single row of the chat list.
 type DialogCommunity struct {
 	Pinned         bool `tl:"flag:2,encoded_in_bitflags"`
 	CommunityID    int64
@@ -2191,6 +2206,7 @@ func (*DialogPeerObj) CRC() uint32 {
 
 func (*DialogPeerObj) ImplementsDialogPeer() {}
 
+// A community collapsed into a single row of the chat list.
 type DialogPeerCommunity struct {
 	CommunityID int64
 }
@@ -2268,11 +2284,11 @@ func (*DocumentAttributeAnimated) ImplementsDocumentAttribute() {}
 
 // Represents an audio file
 type DocumentAttributeAudio struct {
-	Voice     bool   `tl:"flag:10,encoded_in_bitflags"` // Whether this is a voice message
-	Duration  int32  // Duration in seconds
-	Title     string `tl:"flag:0"` // Name of song
-	Performer string `tl:"flag:1"` // Performer
-	Waveform  []byte `tl:"flag:2"` // Waveform: consists in a series of bitpacked 5-bit values. Example implementation: android.
+	Voice     bool `tl:"flag:10,encoded_in_bitflags"`
+	Duration  int32
+	Title     string `tl:"flag:0"`
+	Performer string `tl:"flag:1"`
+	Waveform  []byte `tl:"flag:2"`
 }
 
 func (*DocumentAttributeAudio) CRC() uint32 {
@@ -2305,7 +2321,7 @@ func (*DocumentAttributeCustomEmoji) ImplementsDocumentAttribute() {}
 
 // A simple document with a file name
 type DocumentAttributeFilename struct {
-	FileName string // The file name
+	FileName string
 }
 
 func (*DocumentAttributeFilename) CRC() uint32 {
@@ -2325,8 +2341,8 @@ func (*DocumentAttributeHasStickers) ImplementsDocumentAttribute() {}
 
 // Defines the width and height of an image uploaded as document
 type DocumentAttributeImageSize struct {
-	W int32 // Width of image
-	H int32 // Height of image
+	W int32
+	H int32
 }
 
 func (*DocumentAttributeImageSize) CRC() uint32 {
@@ -2337,10 +2353,10 @@ func (*DocumentAttributeImageSize) ImplementsDocumentAttribute() {}
 
 // Defines a sticker
 type DocumentAttributeSticker struct {
-	Mask       bool            `tl:"flag:1,encoded_in_bitflags"` // Whether this is a mask sticker
-	Alt        string          // Alternative emoji representation of sticker
-	Stickerset InputStickerSet // Associated stickerset
-	MaskCoords *MaskCoords     `tl:"flag:0"` // Mask coordinates (if this is a mask sticker, attached to a photo)
+	Mask       bool `tl:"flag:1,encoded_in_bitflags"`
+	Alt        string
+	Stickerset InputStickerSet
+	MaskCoords *MaskCoords `tl:"flag:0"`
 }
 
 func (*DocumentAttributeSticker) CRC() uint32 {
@@ -2355,15 +2371,15 @@ func (*DocumentAttributeSticker) ImplementsDocumentAttribute() {}
 
 // Defines a video
 type DocumentAttributeVideo struct {
-	RoundMessage      bool    `tl:"flag:0,encoded_in_bitflags"` // Whether this is a round video
-	SupportsStreaming bool    `tl:"flag:1,encoded_in_bitflags"` // Whether the video supports streaming
-	Nosound           bool    `tl:"flag:3,encoded_in_bitflags"` // Whether the specified document is a video file with no audio tracks
-	Duration          float64 // Duration in seconds
-	W                 int32   // Video width
-	H                 int32   // Video height
-	PreloadPrefixSize int32   `tl:"flag:2"` // Number of bytes to preload when preloading videos (particularly video stories).
-	VideoStartTs      float64 `tl:"flag:4"` // Floating point UNIX timestamp in seconds, indicating the frame of the video that should be used as static preview and thumbnail.
-	VideoCodec        string  `tl:"flag:5"` // Codec used for the video, i.e. "h264", "h265", or "av1"
+	RoundMessage      bool `tl:"flag:0,encoded_in_bitflags"`
+	SupportsStreaming bool `tl:"flag:1,encoded_in_bitflags"`
+	Nosound           bool `tl:"flag:3,encoded_in_bitflags"`
+	Duration          float64
+	W                 int32
+	H                 int32
+	PreloadPrefixSize int32   `tl:"flag:2"`
+	VideoStartTs      float64 `tl:"flag:4"`
+	VideoCodec        string  `tl:"flag:5"`
 }
 
 func (*DocumentAttributeVideo) CRC() uint32 {
@@ -2853,6 +2869,42 @@ func (*ChatInvitePublicJoinRequests) CRC() uint32 {
 
 func (*ChatInvitePublicJoinRequests) ImplementsExportedChatInvite() {}
 
+type FeedItem interface {
+	tl.Object
+	ImplementsFeedItem()
+}
+
+// Indicates the position in the recommended feed where a block offering to choose the interest categories should be displayed.
+type FeedItemInterestCategories struct{}
+
+func (*FeedItemInterestCategories) CRC() uint32 {
+	return 0x6be7187b
+}
+
+func (*FeedItemInterestCategories) ImplementsFeedItem() {}
+
+// A single post in the recommended feed.
+type FeedItemMessage struct {
+	Message Message
+}
+
+func (*FeedItemMessage) CRC() uint32 {
+	return 0x7e73b3a5
+}
+
+func (*FeedItemMessage) ImplementsFeedItem() {}
+
+// An album in the recommended feed.
+type FeedItemMessageGroup struct {
+	Messages []Message
+}
+
+func (*FeedItemMessageGroup) CRC() uint32 {
+	return 0x652f4c71
+}
+
+func (*FeedItemMessageGroup) ImplementsFeedItem() {}
+
 type ForumTopic interface {
 	tl.Object
 	ImplementsForumTopic()
@@ -2944,32 +2996,32 @@ type GroupCall interface {
 
 // Describes a group call.
 type GroupCallObj struct {
-	JoinMuted                bool   `tl:"flag:1,encoded_in_bitflags"`  // Whether the user should be muted upon joining the call. Must be ignored if the `min` flag is set.
-	CanChangeJoinMuted       bool   `tl:"flag:2,encoded_in_bitflags"`  // Whether the current user can change the value of the `join_muted` flag using phone.toggleGroupCallSettings. Must be ignored if the `min` flag is set.
-	JoinDateAsc              bool   `tl:"flag:6,encoded_in_bitflags"`  // Specifies the ordering to use when locally sorting by date and displaying in the UI group call participants. Set only when the call is created and never changed afterwards, so it is not applied from a `min` constructor.
-	ScheduleStartSubscribed  bool   `tl:"flag:8,encoded_in_bitflags"`  // Whether we subscribed to the scheduled call. Must be ignored if the `min` flag is set.
-	CanStartVideo            bool   `tl:"flag:9,encoded_in_bitflags"`  // Whether you can start streaming video into the call. Must be ignored if the `min` flag is set.
-	RecordVideoActive        bool   `tl:"flag:11,encoded_in_bitflags"` // Whether the group call is currently being recorded
-	RtmpStream               bool   `tl:"flag:12,encoded_in_bitflags"` // Whether this call uses RTMP livestream mode
-	ListenersHidden          bool   `tl:"flag:13,encoded_in_bitflags"` // Whether the listeners list is hidden and cannot be fetched using phone.getGroupParticipants. The `phone.groupParticipants.count` and `groupCall.participants_count` counters will still include listeners.
-	Conference               bool   `tl:"flag:14,encoded_in_bitflags"` // Whether this is an E2E conference call.
-	Creator                  bool   `tl:"flag:15,encoded_in_bitflags"` // Whether the current user created this group call. Must be ignored if the `min` flag is set.
-	MessagesEnabled          bool   `tl:"flag:17,encoded_in_bitflags"` // Whether the in-call message overlay is enabled
-	CanChangeMessagesEnabled bool   `tl:"flag:18,encoded_in_bitflags"` // Whether the current user may enable or disable the in-call message overlay. Must be ignored if the `min` flag is set.
-	Min                      bool   `tl:"flag:19,encoded_in_bitflags"` // Whether this is a partial constructor that must be merged into a previously cached non-`min` constructor, following the rules described above.
-	ID                       int64  // Group call ID
-	AccessHash               int64  // Group call access hash
-	ParticipantsCount        int32  // Participant count
-	Title                    string `tl:"flag:3"`  // Group call title
-	StreamDcID               int32  `tl:"flag:4"`  // Media DC ID to use for RTMP stream requests. Must be ignored if the `min` flag is set.
-	RecordStartDate          int32  `tl:"flag:5"`  // When was the recording started
-	ScheduleDate             int32  `tl:"flag:7"`  // When is the call scheduled to start
-	UnmutedVideoCount        int32  `tl:"flag:10"` // Number of people currently streaming video into the call. Must be ignored if the `min` flag is set.
-	UnmutedVideoLimit        int32  // Maximum number of people allowed to stream video into the call. Must be ignored if the `min` flag is set.
-	Version                  int32  // Revision used to apply group call updates
-	InviteLink               string `tl:"flag:16"` // Invitation link for a conference call. Must be ignored if the `min` flag is set.
-	SendPaidMessagesStars    int64  `tl:"flag:20"` // Minimum Stars donation required from users other than the live story owner to send a paid comment ; `0` or no value allows free comments
-	DefaultSendAs            Peer   `tl:"flag:21"` // Default peer displayed as the author of live story comments and reactions. Must be ignored if the `min` flag is set.
+	JoinMuted                bool `tl:"flag:1,encoded_in_bitflags"`
+	CanChangeJoinMuted       bool `tl:"flag:2,encoded_in_bitflags"`
+	JoinDateAsc              bool `tl:"flag:6,encoded_in_bitflags"`
+	ScheduleStartSubscribed  bool `tl:"flag:8,encoded_in_bitflags"`
+	CanStartVideo            bool `tl:"flag:9,encoded_in_bitflags"`
+	RecordVideoActive        bool `tl:"flag:11,encoded_in_bitflags"`
+	RtmpStream               bool `tl:"flag:12,encoded_in_bitflags"`
+	ListenersHidden          bool `tl:"flag:13,encoded_in_bitflags"`
+	Conference               bool `tl:"flag:14,encoded_in_bitflags"`
+	Creator                  bool `tl:"flag:15,encoded_in_bitflags"`
+	MessagesEnabled          bool `tl:"flag:17,encoded_in_bitflags"`
+	CanChangeMessagesEnabled bool `tl:"flag:18,encoded_in_bitflags"`
+	Min                      bool `tl:"flag:19,encoded_in_bitflags"`
+	ID                       int64
+	AccessHash               int64
+	ParticipantsCount        int32
+	Title                    string `tl:"flag:3"`
+	StreamDcID               int32  `tl:"flag:4"`
+	RecordStartDate          int32  `tl:"flag:5"`
+	ScheduleDate             int32  `tl:"flag:7"`
+	UnmutedVideoCount        int32  `tl:"flag:10"`
+	UnmutedVideoLimit        int32
+	Version                  int32
+	InviteLink               string `tl:"flag:16"`
+	SendPaidMessagesStars    int64  `tl:"flag:20"`
+	DefaultSendAs            Peer   `tl:"flag:21"`
 }
 
 func (*GroupCallObj) CRC() uint32 {
@@ -2999,6 +3051,8 @@ type InlineButtonType interface {
 	tl.Object
 	ImplementsInlineButtonType()
 }
+
+// Button that starts the payment flow for the invoice attached to the message.
 type InlineButtonTypeBuy struct{}
 
 func (*InlineButtonTypeBuy) CRC() uint32 {
@@ -3007,6 +3061,7 @@ func (*InlineButtonTypeBuy) CRC() uint32 {
 
 func (*InlineButtonTypeBuy) ImplementsInlineButtonType() {}
 
+// Button that sends a callback query to the bot, see callback queries for the full flow.
 type InlineButtonTypeCallback struct {
 	RequiresPassword bool `tl:"flag:0,encoded_in_bitflags"`
 	Data             []byte
@@ -3022,6 +3077,7 @@ func (*InlineButtonTypeCallback) FlagIndex() int {
 
 func (*InlineButtonTypeCallback) ImplementsInlineButtonType() {}
 
+// Button that copies text to the clipboard, see inline keyboard buttons for more info.
 type InlineButtonTypeCopy struct {
 	CopyText string
 }
@@ -3032,6 +3088,7 @@ func (*InlineButtonTypeCopy) CRC() uint32 {
 
 func (*InlineButtonTypeCopy) ImplementsInlineButtonType() {}
 
+// Button that does nothing when pressed, see disabled buttons for more info.
 type InlineButtonTypeDisabled struct{}
 
 func (*InlineButtonTypeDisabled) CRC() uint32 {
@@ -3040,6 +3097,7 @@ func (*InlineButtonTypeDisabled) CRC() uint32 {
 
 func (*InlineButtonTypeDisabled) ImplementsInlineButtonType() {}
 
+// Button that starts the game attached to the message, see starting a game for the full flow.
 type InlineButtonTypeGame struct{}
 
 func (*InlineButtonTypeGame) CRC() uint32 {
@@ -3048,6 +3106,7 @@ func (*InlineButtonTypeGame) CRC() uint32 {
 
 func (*InlineButtonTypeGame) ImplementsInlineButtonType() {}
 
+// Button that inserts the bot's username and an inline query into the message input field, see inline keyboard buttons for more info.
 type InlineButtonTypeSwitchInline struct {
 	SamePeer  bool `tl:"flag:0,encoded_in_bitflags"`
 	Query     string
@@ -3064,6 +3123,7 @@ func (*InlineButtonTypeSwitchInline) FlagIndex() int {
 
 func (*InlineButtonTypeSwitchInline) ImplementsInlineButtonType() {}
 
+// Button that opens a URL, see inline keyboard buttons for more info.
 type InlineButtonTypeURL struct {
 	URL string
 }
@@ -3074,6 +3134,7 @@ func (*InlineButtonTypeURL) CRC() uint32 {
 
 func (*InlineButtonTypeURL) ImplementsInlineButtonType() {}
 
+// Button that opens a URL, logging the user into the website, see bot button URL authorization for the full flow.
 type InlineButtonTypeURLAuth struct {
 	FwdText  string `tl:"flag:0"`
 	URL      string
@@ -3090,6 +3151,7 @@ func (*InlineButtonTypeURLAuth) FlagIndex() int {
 
 func (*InlineButtonTypeURLAuth) ImplementsInlineButtonType() {}
 
+// Button that opens the profile of a user, see inline keyboard buttons for more info.
 type InlineButtonTypeUserProfile struct {
 	UserID int64
 }
@@ -3100,6 +3162,7 @@ func (*InlineButtonTypeUserProfile) CRC() uint32 {
 
 func (*InlineButtonTypeUserProfile) ImplementsInlineButtonType() {}
 
+// Button that opens an Inline Button Mini App.
 type InlineButtonTypeWebView struct {
 	URL string
 }
@@ -3110,6 +3173,7 @@ func (*InlineButtonTypeWebView) CRC() uint32 {
 
 func (*InlineButtonTypeWebView) ImplementsInlineButtonType() {}
 
+// Used by bots to send a button of type inlineButtonTypeUrlAuth, see bot button URL authorization for the full flow.
 type InputInlineButtonTypeURLAuth struct {
 	RequestWriteAccess bool   `tl:"flag:0,encoded_in_bitflags"`
 	FwdText            string `tl:"flag:1"`
@@ -3127,6 +3191,7 @@ func (*InputInlineButtonTypeURLAuth) FlagIndex() int {
 
 func (*InputInlineButtonTypeURLAuth) ImplementsInlineButtonType() {}
 
+// Used by bots to send a button of type inlineButtonTypeUserProfile, see inline keyboard buttons for more info.
 type InputInlineButtonTypeUserProfile struct {
 	UserID InputUser
 }
@@ -3165,6 +3230,7 @@ func (*InputAiComposeToneID) CRC() uint32 {
 
 func (*InputAiComposeToneID) ImplementsInputAiComposeTone() {}
 
+// Transform a message according to custom instructions, without creating an AI composer tone
 type InputAiComposeToneSingleUse struct {
 	CustomPrompt string
 }
@@ -3356,6 +3422,7 @@ func (*InputBotInlineMessageMediaWebPage) FlagIndex() int {
 
 func (*InputBotInlineMessageMediaWebPage) ImplementsInputBotInlineMessage() {}
 
+// Sends a rich message when the user chooses the inline result
 type InputBotInlineMessageRichMessage struct {
 	ReplyMarkup ReplyMarkup `tl:"flag:2"`
 	RichMessage InputRichMessage
@@ -3390,6 +3457,7 @@ func (*InputBotInlineMessageText) FlagIndex() int {
 
 func (*InputBotInlineMessageText) ImplementsInputBotInlineMessage() {}
 
+// Sends a new widget as an inline result
 type InputBotInlineMessageWidget struct {
 	AllowQueries bool `tl:"flag:0,encoded_in_bitflags"`
 	SharedWidget bool `tl:"flag:1,encoded_in_bitflags"`
@@ -3414,6 +3482,7 @@ func (*InputBotInlineMessageWidget) FlagIndex() int {
 
 func (*InputBotInlineMessageWidget) ImplementsInputBotInlineMessage() {}
 
+// Sends an existing shared widget as an inline result
 type InputBotInlineMessageWidgetID struct {
 	InvertMedia bool `tl:"flag:3,encoded_in_bitflags"`
 	WidgetID    int64
@@ -3546,8 +3615,8 @@ type InputChannel interface {
 
 // Represents a channel
 type InputChannelObj struct {
-	ChannelID  int64 // Channel ID
-	AccessHash int64 // Access hash taken from the channel constructor
+	ChannelID  int64
+	AccessHash int64
 }
 
 func (*InputChannelObj) CRC() uint32 {
@@ -3727,6 +3796,7 @@ func (*InputDialogPeerObj) CRC() uint32 {
 
 func (*InputDialogPeerObj) ImplementsInputDialogPeer() {}
 
+// A community collapsed into a single row of the chat list.
 type InputDialogPeerCommunity struct {
 	Community InputChannel
 }
@@ -3827,6 +3897,34 @@ func (*InputEncryptedFileUploaded) CRC() uint32 {
 }
 
 func (*InputEncryptedFileUploaded) ImplementsInputEncryptedFile() {}
+
+type InputFeedPost interface {
+	tl.Object
+	ImplementsInputFeedPost()
+}
+
+// A channel post to translate
+type InputFeedPostObj struct {
+	Peer  InputPeer
+	MsgID int32
+}
+
+func (*InputFeedPostObj) CRC() uint32 {
+	return 0x86083459
+}
+
+func (*InputFeedPostObj) ImplementsInputFeedPost() {}
+
+// A text to translate
+type InputFeedPostText struct {
+	Text *TextWithEntities
+}
+
+func (*InputFeedPostText) CRC() uint32 {
+	return 0xebbccfce
+}
+
+func (*InputFeedPostText) ImplementsInputFeedPost() {}
 
 type InputFile interface {
 	tl.Object
@@ -4655,6 +4753,7 @@ func (*InputMediaWebPage) FlagIndex() int {
 
 func (*InputMediaWebPage) ImplementsInputMedia() {}
 
+// Sends a new widget
 type InputMediaWidget struct {
 	AllowQueries bool `tl:"flag:0,encoded_in_bitflags"`
 	SharedWidget bool `tl:"flag:1,encoded_in_bitflags"`
@@ -4675,6 +4774,7 @@ func (*InputMediaWidget) FlagIndex() int {
 
 func (*InputMediaWidget) ImplementsInputMedia() {}
 
+// Sends an existing shared widget created by the current bot.
 type InputMediaWidgetID struct {
 	WidgetID int64
 	ChatData string `tl:"flag:0"`
@@ -4761,6 +4861,7 @@ func (*InputNotifyChats) CRC() uint32 {
 
 func (*InputNotifyChats) ImplementsInputNotifyPeer() {}
 
+// Notification settings of all chats of a community.
 type InputNotifyCommunity struct {
 	Community InputChannel
 }
@@ -4896,8 +4997,8 @@ type InputPeer interface {
 
 // Defines a channel for further interaction.
 type InputPeerChannel struct {
-	ChannelID  int64 // Channel identifier
-	AccessHash int64 // access_hash value from the channel constructor
+	ChannelID  int64
+	AccessHash int64
 }
 
 func (*InputPeerChannel) CRC() uint32 {
@@ -4950,8 +5051,8 @@ func (*InputPeerSelf) ImplementsInputPeer() {}
 
 // Defines a user for further interaction.
 type InputPeerUser struct {
-	UserID     int64 // User identifier
-	AccessHash int64 // access_hash value from the user constructor
+	UserID     int64
+	AccessHash int64
 }
 
 func (*InputPeerUser) CRC() uint32 {
@@ -5025,7 +5126,7 @@ func (*InputPrivacyValueAllowBots) ImplementsInputPrivacyRule() {}
 
 // Allow only participants of certain chats
 type InputPrivacyValueAllowChatParticipants struct {
-	Chats []int64 // Allowed chat IDs (either a chat or a supergroup ID, verbatim the way it is received in the constructor (i.e. unlike with bot API IDs, here group and supergroup IDs should be treated in the same way)).
+	Chats []int64
 }
 
 func (*InputPrivacyValueAllowChatParticipants) CRC() uint32 {
@@ -5092,7 +5193,7 @@ func (*InputPrivacyValueDisallowBots) ImplementsInputPrivacyRule() {}
 
 // Disallow only participants of certain chats
 type InputPrivacyValueDisallowChatParticipants struct {
-	Chats []int64 // Disallowed chat IDs (either a chat or a supergroup ID, verbatim the way it is received in the constructor (i.e. unlike with bot API IDs, here group and supergroup IDs should be treated in the same way)).
+	Chats []int64
 }
 
 func (*InputPrivacyValueDisallowChatParticipants) CRC() uint32 {
@@ -5152,6 +5253,8 @@ type InputReplyTo interface {
 	tl.Object
 	ImplementsInputReplyTo()
 }
+
+// Reply to an ephemeral message, can only be used in ephemeral.sendMessage.
 type InputReplyToEphemeralMessage struct {
 	ID int32
 }
@@ -5213,6 +5316,8 @@ type InputRichFile interface {
 	tl.Object
 	ImplementsInputRichFile()
 }
+
+// Video, audio file or document used in a rich message sent as HTML or Markdown
 type InputRichFileDocument struct {
 	ID       string
 	Document InputDocument
@@ -5224,6 +5329,7 @@ func (*InputRichFileDocument) CRC() uint32 {
 
 func (*InputRichFileDocument) ImplementsInputRichFile() {}
 
+// Photo used in a rich message sent as HTML or Markdown
 type InputRichFilePhoto struct {
 	ID    string
 	Photo InputPhoto
@@ -5239,6 +5345,8 @@ type InputRichMessage interface {
 	tl.Object
 	ImplementsInputRichMessage()
 }
+
+// Content of a rich message to send, as a list of blocks
 type InputRichMessageObj struct {
 	Rtl        bool `tl:"flag:0,encoded_in_bitflags"`
 	Noautolink bool `tl:"flag:1,encoded_in_bitflags"`
@@ -5258,6 +5366,7 @@ func (*InputRichMessageObj) FlagIndex() int {
 
 func (*InputRichMessageObj) ImplementsInputRichMessage() {}
 
+// Content of a rich message to send, as HTML; can only be used by bots
 type InputRichMessageHtml struct {
 	Rtl        bool `tl:"flag:0,encoded_in_bitflags"`
 	Noautolink bool `tl:"flag:1,encoded_in_bitflags"`
@@ -5275,6 +5384,7 @@ func (*InputRichMessageHtml) FlagIndex() int {
 
 func (*InputRichMessageHtml) ImplementsInputRichMessage() {}
 
+// Content of a rich message to send, as Markdown; can only be used by bots
 type InputRichMessageMarkdown struct {
 	Rtl        bool `tl:"flag:0,encoded_in_bitflags"`
 	Noautolink bool `tl:"flag:1,encoded_in_bitflags"`
@@ -5492,7 +5602,7 @@ func (*InputStickerSetPremiumGifts) ImplementsInputStickerSet() {}
 
 // Stickerset by short name, from a stickerset deep link
 type InputStickerSetShortName struct {
-	ShortName string // Short name from a stickerset deep link
+	ShortName string
 }
 
 func (*InputStickerSetShortName) CRC() uint32 {
@@ -5727,8 +5837,8 @@ type InputUser interface {
 
 // Defines a user for further interaction.
 type InputUserObj struct {
-	UserID     int64 // User identifier
-	AccessHash int64 // access_hash value from the user constructor
+	UserID     int64
+	AccessHash int64
 }
 
 func (*InputUserObj) CRC() uint32 {
@@ -5811,6 +5921,8 @@ type InputWalletReplacement interface {
 	tl.Object
 	ImplementsInputWalletReplacement()
 }
+
+// Replace the current wallet with an existing wallet, or update its signing key
 type InputWalletImported struct {
 	PublicKey       []byte
 	AnchorPublicKey []byte `tl:"flag:0"`
@@ -5827,6 +5939,7 @@ func (*InputWalletImported) FlagIndex() int {
 
 func (*InputWalletImported) ImplementsInputWalletReplacement() {}
 
+// Replace the current wallet with a new one, created by the server
 type InputWalletNew struct{}
 
 func (*InputWalletNew) CRC() uint32 {
@@ -5893,7 +6006,7 @@ type JsonValue interface {
 
 // JSON array
 type JsonArray struct {
-	Value []JsonValue // JSON values
+	Value []JsonValue
 }
 
 func (*JsonArray) CRC() uint32 {
@@ -5904,7 +6017,7 @@ func (*JsonArray) ImplementsJsonValue() {}
 
 // JSON boolean value
 type JsonBool struct {
-	Value bool // Value
+	Value bool
 }
 
 func (*JsonBool) CRC() uint32 {
@@ -5924,7 +6037,7 @@ func (*JsonNull) ImplementsJsonValue() {}
 
 // JSON numeric value
 type JsonNumber struct {
-	Value float64 // Value
+	Value float64
 }
 
 func (*JsonNumber) CRC() uint32 {
@@ -5935,7 +6048,7 @@ func (*JsonNumber) ImplementsJsonValue() {}
 
 // JSON object value
 type JsonObject struct {
-	Value []*JsonObjectValue // Values
+	Value []*JsonObjectValue
 }
 
 func (*JsonObject) CRC() uint32 {
@@ -5946,7 +6059,7 @@ func (*JsonObject) ImplementsJsonValue() {}
 
 // JSON string
 type JsonString struct {
-	Value string // Value
+	Value string
 }
 
 func (*JsonString) CRC() uint32 {
@@ -5959,6 +6072,8 @@ type JoinChatBotResult interface {
 	tl.Object
 	ImplementsJoinChatBotResult()
 }
+
+// The guard bot approved the join request.
 type JoinChatBotResultApproved struct{}
 
 func (*JoinChatBotResultApproved) CRC() uint32 {
@@ -5967,6 +6082,7 @@ func (*JoinChatBotResultApproved) CRC() uint32 {
 
 func (*JoinChatBotResultApproved) ImplementsJoinChatBotResult() {}
 
+// The guard bot declined the join request.
 type JoinChatBotResultDeclined struct{}
 
 func (*JoinChatBotResultDeclined) CRC() uint32 {
@@ -5975,6 +6091,7 @@ func (*JoinChatBotResultDeclined) CRC() uint32 {
 
 func (*JoinChatBotResultDeclined) ImplementsJoinChatBotResult() {}
 
+// The guard bot left the decision on the join request to the other administrators of the group.
 type JoinChatBotResultQueued struct{}
 
 func (*JoinChatBotResultQueued) CRC() uint32 {
@@ -5983,6 +6100,7 @@ func (*JoinChatBotResultQueued) CRC() uint32 {
 
 func (*JoinChatBotResultQueued) ImplementsJoinChatBotResult() {}
 
+// The guard bot wants to show a Mini App to the user before deciding on the join request.
 type JoinChatBotResultWebView struct {
 	URL string
 }
@@ -6023,13 +6141,13 @@ func (*LangPackStringDeleted) ImplementsLangPackString() {}
 
 // A language pack string which has different forms based on the number of some object it mentions. See https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html for more info
 type LangPackStringPluralized struct {
-	Key        string // Localization key
-	ZeroValue  string `tl:"flag:0"` // Value for zero objects
-	OneValue   string `tl:"flag:1"` // Value for one object
-	TwoValue   string `tl:"flag:2"` // Value for two objects
-	FewValue   string `tl:"flag:3"` // Value for a few objects
-	ManyValue  string `tl:"flag:4"` // Value for many objects
-	OtherValue string // Default value
+	Key        string
+	ZeroValue  string `tl:"flag:0"`
+	OneValue   string `tl:"flag:1"`
+	TwoValue   string `tl:"flag:2"`
+	FewValue   string `tl:"flag:3"`
+	ManyValue  string `tl:"flag:4"`
+	OtherValue string
 }
 
 func (*LangPackStringPluralized) CRC() uint32 {
@@ -6312,10 +6430,10 @@ func (*MessageActionBoostApply) ImplementsMessageAction() {}
 
 // We have given the bot permission to send us direct messages.
 type MessageActionBotAllowed struct {
-	AttachMenu  bool   `tl:"flag:1,encoded_in_bitflags"` // We have authorized the bot to send us messages by installing the bot's attachment menu.
-	FromRequest bool   `tl:"flag:3,encoded_in_bitflags"` // We have allowed the bot to send us messages using bots.allowSendMessage.
-	Domain      string `tl:"flag:0"`                     // We have authorized the bot to send us messages by logging into a website via Telegram Login ; this field contains the domain name of the website on which the user has logged in.
-	App         BotApp `tl:"flag:2"`                     // We have authorized the bot to send us messages by opening the specified bot mini app.
+	AttachMenu  bool   `tl:"flag:1,encoded_in_bitflags"`
+	FromRequest bool   `tl:"flag:3,encoded_in_bitflags"`
+	Domain      string `tl:"flag:0"`
+	App         BotApp `tl:"flag:2"`
 }
 
 func (*MessageActionBotAllowed) CRC() uint32 {
@@ -6328,6 +6446,7 @@ func (*MessageActionBotAllowed) FlagIndex() int {
 
 func (*MessageActionBotAllowed) ImplementsMessageAction() {}
 
+// The current user was invited to this bot by its owner.
 type MessageActionBotInvite struct {
 	InviterID int64
 }
@@ -6338,6 +6457,7 @@ func (*MessageActionBotInvite) CRC() uint32 {
 
 func (*MessageActionBotInvite) ImplementsMessageAction() {}
 
+// The chat was added to or removed from a community.
 type MessageActionChangeCommunity struct {
 	CommunityID int64 `tl:"flag:0"`
 }
@@ -6471,6 +6591,7 @@ func (*MessageActionChatJoinedByRequest) CRC() uint32 {
 
 func (*MessageActionChatJoinedByRequest) ImplementsMessageAction() {}
 
+// A user joined the group from a community.
 type MessageActionChatJoinedViaCommunity struct {
 	CommunityID int64
 }
@@ -6681,6 +6802,7 @@ func (*MessageActionGiveawayResults) FlagIndex() int {
 
 func (*MessageActionGiveawayResults) ImplementsMessageAction() {}
 
+// Grams were sent from a wallet
 type MessageActionGramTransfer struct {
 	CommentEncrypted   bool `tl:"flag:1,encoded_in_bitflags"`
 	Amount             int64
@@ -6751,7 +6873,7 @@ func (*MessageActionInviteToGroupCall) ImplementsMessageAction() {}
 
 // Service message sent by a user to a manager bot when a new managed bot is created through it, by invoking messages.sendBotRequestedPeer with a requestPeerTypeCreateBot
 type MessageActionManagedBotCreated struct {
-	BotID int64 // ID of the newly created managed bot
+	BotID int64
 }
 
 func (*MessageActionManagedBotCreated) CRC() uint32 {
@@ -6800,6 +6922,7 @@ func (*MessageActionNoForwardsToggle) CRC() uint32 {
 
 func (*MessageActionNoForwardsToggle) ImplementsMessageAction() {}
 
+// The user started a chat through a free message link, and can now write without paying for messages.
 type MessageActionNoPaidMessagesTokenUsed struct{}
 
 func (*MessageActionNoPaidMessagesTokenUsed) CRC() uint32 {
@@ -6966,10 +7089,10 @@ func (*MessageActionPrizeStars) FlagIndex() int {
 
 func (*MessageActionPrizeStars) ImplementsMessageAction() {}
 
-// Contains info about one or more peers that the we (the user) shared with the bot after clicking on a keyboardButtonRequestPeer button (service message sent by the user).
+// Contains info about one or more peers that the we (the user) shared with the bot after clicking on a buttonTypeRequestPeer button (service message sent by the user).
 type MessageActionRequestedPeer struct {
-	ButtonID int32  // `button_id` contained in the keyboardButtonRequestPeer
-	Peers    []Peer // The shared peers
+	ButtonID int32
+	Peers    []Peer
 }
 
 func (*MessageActionRequestedPeer) CRC() uint32 {
@@ -6978,10 +7101,10 @@ func (*MessageActionRequestedPeer) CRC() uint32 {
 
 func (*MessageActionRequestedPeer) ImplementsMessageAction() {}
 
-// Contains info about one or more peers that the a user shared with the me (the bot) after clicking on a keyboardButtonRequestPeer button (service message received by the bot).
+// Contains info about one or more peers that the a user shared with the me (the bot) after clicking on a buttonTypeRequestPeer button (service message received by the bot).
 type MessageActionRequestedPeerSentMe struct {
-	ButtonID int32           // `button_id` contained in the keyboardButtonRequestPeer
-	Peers    []RequestedPeer // Info about the shared peers.
+	ButtonID int32
+	Peers    []RequestedPeer
 }
 
 func (*MessageActionRequestedPeerSentMe) CRC() uint32 {
@@ -7101,6 +7224,7 @@ func (*MessageActionStarGift) FlagIndex() int {
 
 func (*MessageActionStarGift) ImplementsMessageAction() {}
 
+// An on-chain purchase offer for a collectible gift was sent or received
 type MessageActionStarGiftOnchainOffer struct {
 	Accepted     bool `tl:"flag:0,encoded_in_bitflags"`
 	Declined     bool `tl:"flag:1,encoded_in_bitflags"`
@@ -7326,6 +7450,7 @@ func (*MessageActionTopicEdit) FlagIndex() int {
 
 func (*MessageActionTopicEdit) ImplementsMessageAction() {}
 
+// A dApp connected to the wallet using TON Connect sent a request.
 type MessageActionWalletTonConnectRequest struct {
 	Accepted  bool `tl:"flag:2,encoded_in_bitflags"`
 	Declined  bool `tl:"flag:3,encoded_in_bitflags"`
@@ -7348,7 +7473,7 @@ func (*MessageActionWalletTonConnectRequest) ImplementsMessageAction() {}
 
 // Data from an opened reply keyboard bot mini app was relayed to the bot that owns it (user side service message).
 type MessageActionWebViewDataSent struct {
-	Text string // Text of the keyboardButtonSimpleWebView that was pressed to open the web app.
+	Text string
 }
 
 func (*MessageActionWebViewDataSent) CRC() uint32 {
@@ -7359,8 +7484,8 @@ func (*MessageActionWebViewDataSent) ImplementsMessageAction() {}
 
 // Data from an opened reply keyboard bot mini app was relayed to the bot that owns it (bot side service message).
 type MessageActionWebViewDataSentMe struct {
-	Text string // Text of the keyboardButtonSimpleWebView that was pressed to open the web app.
-	Data string // Relayed data.
+	Text string
+	Data string
 }
 
 func (*MessageActionWebViewDataSentMe) CRC() uint32 {
@@ -7401,9 +7526,9 @@ func (*MessageEntityBankCard) ImplementsMessageEntity() {}
 
 // Message entity representing a block quote.
 type MessageEntityBlockquote struct {
-	Collapsed bool  `tl:"flag:0,encoded_in_bitflags"` // Whether the quote is collapsed by default.
-	Offset    int32 // Offset of message entity within message (in UTF-16 code units)
-	Length    int32 // Length of message entity within message (in UTF-16 code units)
+	Collapsed bool `tl:"flag:0,encoded_in_bitflags"`
+	Offset    int32
+	Length    int32
 }
 
 func (*MessageEntityBlockquote) CRC() uint32 {
@@ -7418,8 +7543,8 @@ func (*MessageEntityBlockquote) ImplementsMessageEntity() {}
 
 // Message entity representing bold text.
 type MessageEntityBold struct {
-	Offset int32 // Offset of message entity within message (in UTF-16 code units)
-	Length int32 // Length of message entity within message (in UTF-16 code units)
+	Offset int32
+	Length int32
 }
 
 func (*MessageEntityBold) CRC() uint32 {
@@ -7430,8 +7555,8 @@ func (*MessageEntityBold) ImplementsMessageEntity() {}
 
 // Message entity representing a bot /command
 type MessageEntityBotCommand struct {
-	Offset int32 // Offset of message entity within message (in UTF-16 code units)
-	Length int32 // Length of message entity within message (in UTF-16 code units)
+	Offset int32
+	Length int32
 }
 
 func (*MessageEntityBotCommand) CRC() uint32 {
@@ -7454,8 +7579,8 @@ func (*MessageEntityCashtag) ImplementsMessageEntity() {}
 
 // Message entity representing a `codeblock`.
 type MessageEntityCode struct {
-	Offset int32 // Offset of message entity within message (in UTF-16 code units)
-	Length int32 // Length of message entity within message (in UTF-16 code units)
+	Offset int32
+	Length int32
 }
 
 func (*MessageEntityCode) CRC() uint32 {
@@ -7466,9 +7591,9 @@ func (*MessageEntityCode) ImplementsMessageEntity() {}
 
 // Represents a custom emoji. Note that this entity must wrap exactly one regular emoji (the one contained in documentAttributeCustomEmoji.`alt`) in the related text, otherwise the server will ignore it.
 type MessageEntityCustomEmoji struct {
-	Offset     int32 // Offset of message entity within message (in UTF-16 code units)
-	Length     int32 // Length of message entity within message (in UTF-16 code units)
-	DocumentID int64 // Document ID of the custom emoji, use messages.getCustomEmojiDocuments to fetch the emoji animation and the actual emoji it represents.
+	Offset     int32
+	Length     int32
+	DocumentID int64
 }
 
 func (*MessageEntityCustomEmoji) CRC() uint32 {
@@ -7514,10 +7639,10 @@ func (*MessageEntityDiffReplace) CRC() uint32 {
 
 func (*MessageEntityDiffReplace) ImplementsMessageEntity() {}
 
-// Message entity representing an email@example.com.
+// Message entity representing an &#101;&#109;&#x61;&#105;&#x6c;&#x40;&#x65;&#x78;&#97;&#109;&#x70;&#108;&#101;&#x2e;&#99;&#x6f;&#109;.
 type MessageEntityEmail struct {
-	Offset int32 // Offset of message entity within message (in UTF-16 code units)
-	Length int32 // Length of message entity within message (in UTF-16 code units)
+	Offset int32
+	Length int32
 }
 
 func (*MessageEntityEmail) CRC() uint32 {
@@ -7551,8 +7676,8 @@ func (*MessageEntityFormattedDate) ImplementsMessageEntity() {}
 
 // #hashtag message entity
 type MessageEntityHashtag struct {
-	Offset int32 // Offset of message entity within message (in UTF-16 code units)
-	Length int32 // Length of message entity within message (in UTF-16 code units)
+	Offset int32
+	Length int32
 }
 
 func (*MessageEntityHashtag) CRC() uint32 {
@@ -7563,8 +7688,8 @@ func (*MessageEntityHashtag) ImplementsMessageEntity() {}
 
 // Message entity representing <em>italic text</em>.
 type MessageEntityItalic struct {
-	Offset int32 // Offset of message entity within message (in UTF-16 code units)
-	Length int32 // Length of message entity within message (in UTF-16 code units)
+	Offset int32
+	Length int32
 }
 
 func (*MessageEntityItalic) CRC() uint32 {
@@ -7575,8 +7700,8 @@ func (*MessageEntityItalic) ImplementsMessageEntity() {}
 
 // Message entity mentioning a user by `@username`; messageEntityMentionName can also be used to mention users by their ID.
 type MessageEntityMention struct {
-	Offset int32 // Offset of message entity within message (in UTF-16 code units)
-	Length int32 // Length of message entity within message (in UTF-16 code units)
+	Offset int32
+	Length int32
 }
 
 func (*MessageEntityMention) CRC() uint32 {
@@ -7612,9 +7737,9 @@ func (*MessageEntityPhone) ImplementsMessageEntity() {}
 
 // Message entity representing a preformatted `codeblock`, allowing the user to specify a programming language for the codeblock.
 type MessageEntityPre struct {
-	Offset   int32  // Offset of message entity within message (in UTF-16 code units)
-	Length   int32  // Length of message entity within message (in UTF-16 code units)
-	Language string // Programming language of the code
+	Offset   int32
+	Length   int32
+	Language string
 }
 
 func (*MessageEntityPre) CRC() uint32 {
@@ -7625,8 +7750,8 @@ func (*MessageEntityPre) ImplementsMessageEntity() {}
 
 // Message entity representing a spoiler
 type MessageEntitySpoiler struct {
-	Offset int32 // Offset of message entity within message (in UTF-16 code units)
-	Length int32 // Length of message entity within message (in UTF-16 code units)
+	Offset int32
+	Length int32
 }
 
 func (*MessageEntitySpoiler) CRC() uint32 {
@@ -7637,8 +7762,8 @@ func (*MessageEntitySpoiler) ImplementsMessageEntity() {}
 
 // Message entity representing <del>strikethrough</del> text.
 type MessageEntityStrike struct {
-	Offset int32 // Offset of message entity within message (in UTF-16 code units)
-	Length int32 // Length of message entity within message (in UTF-16 code units)
+	Offset int32
+	Length int32
 }
 
 func (*MessageEntityStrike) CRC() uint32 {
@@ -7649,9 +7774,9 @@ func (*MessageEntityStrike) ImplementsMessageEntity() {}
 
 // Message entity representing a text url: for in-text urls like https://google.com use messageEntityUrl.
 type MessageEntityTextURL struct {
-	Offset int32  // Offset of message entity within message (in UTF-16 code units)
-	Length int32  // Length of message entity within message (in UTF-16 code units)
-	URL    string // The actual URL
+	Offset int32
+	Length int32
+	URL    string
 }
 
 func (*MessageEntityTextURL) CRC() uint32 {
@@ -7660,6 +7785,7 @@ func (*MessageEntityTextURL) CRC() uint32 {
 
 func (*MessageEntityTextURL) ImplementsMessageEntity() {}
 
+// Indicates a TON address
 type MessageEntityTonAddress struct {
 	Offset int32
 	Length int32
@@ -7673,8 +7799,8 @@ func (*MessageEntityTonAddress) ImplementsMessageEntity() {}
 
 // Message entity representing underlined text.
 type MessageEntityUnderline struct {
-	Offset int32 // Offset of message entity within message (in UTF-16 code units)
-	Length int32 // Length of message entity within message (in UTF-16 code units)
+	Offset int32
+	Length int32
 }
 
 func (*MessageEntityUnderline) CRC() uint32 {
@@ -7685,8 +7811,8 @@ func (*MessageEntityUnderline) ImplementsMessageEntity() {}
 
 // Unknown message entity
 type MessageEntityUnknown struct {
-	Offset int32 // Offset of message entity within message (in UTF-16 code units)
-	Length int32 // Length of message entity within message (in UTF-16 code units)
+	Offset int32
+	Length int32
 }
 
 func (*MessageEntityUnknown) CRC() uint32 {
@@ -7697,8 +7823,8 @@ func (*MessageEntityUnknown) ImplementsMessageEntity() {}
 
 // Message entity representing an in-text url: https://google.com; for text urls, use messageEntityTextUrl.
 type MessageEntityURL struct {
-	Offset int32 // Offset of message entity within message (in UTF-16 code units)
-	Length int32 // Length of message entity within message (in UTF-16 code units)
+	Offset int32
+	Length int32
 }
 
 func (*MessageEntityURL) CRC() uint32 {
@@ -7902,16 +8028,16 @@ func (*MessageMediaGiveawayResults) ImplementsMessageMedia() {}
 
 // Invoice
 type MessageMediaInvoice struct {
-	ShippingAddressRequested bool                 `tl:"flag:1,encoded_in_bitflags"` // Whether the shipping address was requested
-	Test                     bool                 `tl:"flag:3,encoded_in_bitflags"` // Whether this is an example invoice
-	Title                    string               // Product name, 1-32 characters
-	Description              string               // Product description, 1-255 characters
-	Photo                    WebDocument          `tl:"flag:0"` // URL of the product photo for the invoice. Can be a photo of the goods or a marketing image for a service. People like it better when they see what they are paying for.
-	ReceiptMsgID             int32                `tl:"flag:2"` // Message ID of receipt: if set, clients should change the text of the first keyboardButtonBuy button always attached to the message to a localized version of the word `Receipt`
-	Currency                 string               // Three-letter ISO 4217 currency code, or `XTR` for Telegram Stars.
-	TotalAmount              int64                // Total price in the smallest units of the currency (integer, not float/double). For example, for a price of `US$ 1.45` pass `amount = 145`. See the exp parameter in currencies.json, it shows the number of digits past the decimal point for each currency (2 for the majority of currencies).
-	StartParam               string               // Unique bot deep-linking parameter that can be used to generate this invoice
-	ExtendedMedia            MessageExtendedMedia `tl:"flag:4"` // Deprecated
+	ShippingAddressRequested bool `tl:"flag:1,encoded_in_bitflags"`
+	Test                     bool `tl:"flag:3,encoded_in_bitflags"`
+	Title                    string
+	Description              string
+	Photo                    WebDocument `tl:"flag:0"`
+	ReceiptMsgID             int32       `tl:"flag:2"`
+	Currency                 string
+	TotalAmount              int64
+	StartParam               string
+	ExtendedMedia            MessageExtendedMedia `tl:"flag:4"`
 }
 
 func (*MessageMediaInvoice) CRC() uint32 {
@@ -8066,6 +8192,7 @@ func (*MessageMediaWebPage) FlagIndex() int {
 
 func (*MessageMediaWebPage) ImplementsMessageMedia() {}
 
+// An interactive HTML widget sent by a bot
 type MessageMediaWidget struct {
 	IsCopy          bool `tl:"flag:0,encoded_in_bitflags"`
 	CanQuery        bool `tl:"flag:1,encoded_in_bitflags"`
@@ -8420,6 +8547,7 @@ func (*NotifyChats) CRC() uint32 {
 
 func (*NotifyChats) ImplementsNotifyPeer() {}
 
+// Notification settings of all chats of a community.
 type NotifyCommunity struct {
 	CommunityID int64
 }
@@ -8466,6 +8594,8 @@ type PageBlock interface {
 	tl.Object
 	ImplementsPageBlock()
 }
+
+// Used to send a map in a rich message
 type InputPageBlockMap struct {
 	Geo     InputGeoPoint
 	Zoom    int32
@@ -8532,6 +8662,7 @@ func (*PageBlockBlockquote) FlagIndex() int {
 
 func (*PageBlockBlockquote) ImplementsPageBlock() {}
 
+// Quote that contains other blocks
 type PageBlockBlockquoteBlocks struct {
 	Collapsed bool `tl:"flag:0,encoded_in_bitflags"`
 	Blocks    []PageBlock
@@ -8548,6 +8679,7 @@ func (*PageBlockBlockquoteBlocks) FlagIndex() int {
 
 func (*PageBlockBlockquoteBlocks) ImplementsPageBlock() {}
 
+// Row of buttons
 type PageBlockButtonRow struct {
 	AlignLeft   bool `tl:"flag:0,encoded_in_bitflags"`
 	AlignCenter bool `tl:"flag:1,encoded_in_bitflags"`
@@ -8625,6 +8757,7 @@ func (*PageBlockDivider) CRC() uint32 {
 
 func (*PageBlockDivider) ImplementsPageBlock() {}
 
+// Generic file
 type PageBlockDocument struct {
 	DocumentID int64
 	Caption    *PageCaption
@@ -8697,6 +8830,7 @@ func (*PageBlockHeader) CRC() uint32 {
 
 func (*PageBlockHeader) ImplementsPageBlock() {}
 
+// Level 1 heading
 type PageBlockHeading1 struct {
 	Text RichText
 }
@@ -8707,6 +8841,7 @@ func (*PageBlockHeading1) CRC() uint32 {
 
 func (*PageBlockHeading1) ImplementsPageBlock() {}
 
+// Level 2 heading
 type PageBlockHeading2 struct {
 	Text RichText
 }
@@ -8717,6 +8852,7 @@ func (*PageBlockHeading2) CRC() uint32 {
 
 func (*PageBlockHeading2) ImplementsPageBlock() {}
 
+// Level 3 heading
 type PageBlockHeading3 struct {
 	Text RichText
 }
@@ -8727,6 +8863,7 @@ func (*PageBlockHeading3) CRC() uint32 {
 
 func (*PageBlockHeading3) ImplementsPageBlock() {}
 
+// Level 4 heading
 type PageBlockHeading4 struct {
 	Text RichText
 }
@@ -8737,6 +8874,7 @@ func (*PageBlockHeading4) CRC() uint32 {
 
 func (*PageBlockHeading4) ImplementsPageBlock() {}
 
+// Level 5 heading
 type PageBlockHeading5 struct {
 	Text RichText
 }
@@ -8747,6 +8885,7 @@ func (*PageBlockHeading5) CRC() uint32 {
 
 func (*PageBlockHeading5) ImplementsPageBlock() {}
 
+// Level 6 heading
 type PageBlockHeading6 struct {
 	Text RichText
 }
@@ -8794,6 +8933,7 @@ func (*PageBlockMap) CRC() uint32 {
 
 func (*PageBlockMap) ImplementsPageBlock() {}
 
+// Mathematical formula displayed in its own block
 type PageBlockMath struct {
 	Source string
 }
@@ -8941,6 +9081,7 @@ func (*PageBlockTable) FlagIndex() int {
 
 func (*PageBlockTable) ImplementsPageBlock() {}
 
+// Placeholder shown while a bot is thinking
 type PageBlockThinking struct {
 	Text RichText
 }
@@ -9531,10 +9672,10 @@ type PhotoSize interface {
 
 // Description of an image and its content.
 type PhotoCachedSize struct {
-	Type  string // PhotoSize.type value
-	W     int32  // Image width
-	H     int32  // Image height
-	Bytes []byte // Binary data, file content
+	Type  string
+	W     int32
+	H     int32
+	Bytes []byte
 }
 
 func (*PhotoCachedSize) CRC() uint32 {
@@ -9557,10 +9698,10 @@ func (*PhotoPathSize) ImplementsPhotoSize() {}
 
 // Image description.
 type PhotoSizeObj struct {
-	Type string // PhotoSize.type value
-	W    int32  // Image width
-	H    int32  // Image height
-	Size int32  // File size
+	Type string
+	W    int32
+	H    int32
+	Size int32
 }
 
 func (*PhotoSizeObj) CRC() uint32 {
@@ -9571,7 +9712,7 @@ func (*PhotoSizeObj) ImplementsPhotoSize() {}
 
 // Empty constructor. Image with this thumbnail is unavailable.
 type PhotoSizeEmpty struct {
-	Type string // PhotoSize.type value
+	Type string
 }
 
 func (*PhotoSizeEmpty) CRC() uint32 {
@@ -9738,7 +9879,7 @@ func (*PrivacyValueAllowBots) ImplementsPrivacyRule() {}
 
 // Allow all participants of certain chats
 type PrivacyValueAllowChatParticipants struct {
-	Chats []int64 // Allowed chat IDs (either a chat or a supergroup ID, verbatim the way it is received in the constructor (i.e. unlike with bot API IDs, here group and supergroup IDs should be treated in the same way)).
+	Chats []int64
 }
 
 func (*PrivacyValueAllowChatParticipants) CRC() uint32 {
@@ -9805,7 +9946,7 @@ func (*PrivacyValueDisallowBots) ImplementsPrivacyRule() {}
 
 // Disallow only participants of certain chats
 type PrivacyValueDisallowChatParticipants struct {
-	Chats []int64 // Disallowed chats IDs (either a chat or a supergroup ID, verbatim the way it is received in the constructor (i.e. unlike with bot API IDs, here group and supergroup IDs should be treated in the same way)).
+	Chats []int64
 }
 
 func (*PrivacyValueDisallowChatParticipants) CRC() uint32 {
@@ -10130,11 +10271,11 @@ func (*RequestPeerTypeChat) FlagIndex() int {
 
 func (*RequestPeerTypeChat) ImplementsRequestPeerType() {}
 
-// Used in a keyboardButtonRequestPeer by a manager bot to ask a user to create a new managed bot
+// Used in a buttonTypeRequestPeer by a manager bot to ask a user to create a new managed bot
 type RequestPeerTypeCreateBot struct {
-	BotManaged        bool   `tl:"flag:0,encoded_in_bitflags"` // If set, requests to create a managed bot; must always be set.
-	SuggestedName     string `tl:"flag:1"`                     // If set, the name to pre-fill in the managed bot creation flow
-	SuggestedUsername string `tl:"flag:2"`                     // If set, the username to pre-fill in the managed bot creation flow
+	BotManaged        bool   `tl:"flag:0,encoded_in_bitflags"`
+	SuggestedName     string `tl:"flag:1"`
+	SuggestedUsername string `tl:"flag:2"`
 }
 
 func (*RequestPeerTypeCreateBot) CRC() uint32 {
@@ -10170,10 +10311,10 @@ type RequestedPeer interface {
 
 // Info about a channel/supergroup, shared by a user with the currently logged in bot using messages.sendBotRequestedPeer.
 type RequestedPeerChannel struct {
-	ChannelID int64  // Channel/supergroup ID.
-	Title     string `tl:"flag:0"` // Channel/supergroup title.
-	Username  string `tl:"flag:1"` // Channel/supergroup username.
-	Photo     Photo  `tl:"flag:2"` // Channel/supergroup photo.
+	ChannelID int64
+	Title     string `tl:"flag:0"`
+	Username  string `tl:"flag:1"`
+	Photo     Photo  `tl:"flag:2"`
 }
 
 func (*RequestedPeerChannel) CRC() uint32 {
@@ -10188,9 +10329,9 @@ func (*RequestedPeerChannel) ImplementsRequestedPeer() {}
 
 // Info about a chat, shared by a user with the currently logged in bot using messages.sendBotRequestedPeer.
 type RequestedPeerChat struct {
-	ChatID int64  // Chat ID.
-	Title  string `tl:"flag:0"` // Chat title.
-	Photo  Photo  `tl:"flag:2"` // Chat photo.
+	ChatID int64
+	Title  string `tl:"flag:0"`
+	Photo  Photo  `tl:"flag:2"`
 }
 
 func (*RequestedPeerChat) CRC() uint32 {
@@ -10205,11 +10346,11 @@ func (*RequestedPeerChat) ImplementsRequestedPeer() {}
 
 // Info about a user, shared by a user with the currently logged in bot using messages.sendBotRequestedPeer.
 type RequestedPeerUser struct {
-	UserID    int64  // User ID.
-	FirstName string `tl:"flag:0"` // First name.
-	LastName  string `tl:"flag:0"` // Last name.
-	Username  string `tl:"flag:1"` // Username.
-	Photo     Photo  `tl:"flag:2"` // Profile photo.
+	UserID    int64
+	FirstName string `tl:"flag:0"`
+	LastName  string `tl:"flag:0"`
+	Username  string `tl:"flag:1"`
+	Photo     Photo  `tl:"flag:2"`
 }
 
 func (*RequestedPeerUser) CRC() uint32 {
@@ -10273,6 +10414,7 @@ func (*TextAnchor) CRC() uint32 {
 
 func (*TextAnchor) ImplementsRichText() {}
 
+// Email address, automatically detected by the server in a rich message
 type TextAutoEmail struct {
 	Text RichText
 }
@@ -10283,6 +10425,7 @@ func (*TextAutoEmail) CRC() uint32 {
 
 func (*TextAutoEmail) ImplementsRichText() {}
 
+// Phone number, automatically detected by the server in a rich message
 type TextAutoPhone struct {
 	Text RichText
 }
@@ -10293,6 +10436,7 @@ func (*TextAutoPhone) CRC() uint32 {
 
 func (*TextAutoPhone) ImplementsRichText() {}
 
+// URL, automatically detected by the server in a rich message
 type TextAutoURL struct {
 	Text RichText
 }
@@ -10303,6 +10447,7 @@ func (*TextAutoURL) CRC() uint32 {
 
 func (*TextAutoURL) ImplementsRichText() {}
 
+// Bank card number, automatically detected by the server in a rich message
 type TextBankCard struct {
 	Text RichText
 }
@@ -10324,6 +10469,7 @@ func (*TextBold) CRC() uint32 {
 
 func (*TextBold) ImplementsRichText() {}
 
+// Bot command, automatically detected by the server in a rich message
 type TextBotCommand struct {
 	Text RichText
 }
@@ -10334,6 +10480,7 @@ func (*TextBotCommand) CRC() uint32 {
 
 func (*TextBotCommand) ImplementsRichText() {}
 
+// Button displayed within a line of text
 type TextButton struct {
 	Text  RichText
 	Type  InlineButtonType
@@ -10350,6 +10497,7 @@ func (*TextButton) FlagIndex() int {
 
 func (*TextButton) ImplementsRichText() {}
 
+// Cashtag, automatically detected by the server in a rich message
 type TextCashtag struct {
 	Text RichText
 }
@@ -10371,6 +10519,7 @@ func (*TextConcat) CRC() uint32 {
 
 func (*TextConcat) ImplementsRichText() {}
 
+// Custom emoji
 type TextCustomEmoji struct {
 	DocumentID int64
 	Alt        string
@@ -10382,6 +10531,7 @@ func (*TextCustomEmoji) CRC() uint32 {
 
 func (*TextCustomEmoji) ImplementsRichText() {}
 
+// Date and time
 type TextDate struct {
 	Relative  bool `tl:"flag:0,encoded_in_bitflags"`
 	ShortTime bool `tl:"flag:1,encoded_in_bitflags"`
@@ -10403,6 +10553,7 @@ func (*TextDate) FlagIndex() int {
 
 func (*TextDate) ImplementsRichText() {}
 
+// Change made by the AI proofreader
 type TextDiff struct {
 	Text    RichText
 	OldText RichText
@@ -10446,6 +10597,7 @@ func (*TextFixed) CRC() uint32 {
 
 func (*TextFixed) ImplementsRichText() {}
 
+// Hashtag, automatically detected by the server in a rich message
 type TextHashtag struct {
 	Text RichText
 }
@@ -10491,6 +10643,7 @@ func (*TextMarked) CRC() uint32 {
 
 func (*TextMarked) ImplementsRichText() {}
 
+// Mathematical formula displayed within a line of text
 type TextMath struct {
 	Source string
 }
@@ -10501,6 +10654,7 @@ func (*TextMath) CRC() uint32 {
 
 func (*TextMath) ImplementsRichText() {}
 
+// Mention of a user, group or channel by its `@username`, automatically detected by the server in a rich message
 type TextMention struct {
 	Text RichText
 }
@@ -10511,6 +10665,7 @@ func (*TextMention) CRC() uint32 {
 
 func (*TextMention) ImplementsRichText() {}
 
+// Mention of a user with an arbitrary text
 type TextMentionName struct {
 	Text   RichText
 	UserID int64
@@ -10545,6 +10700,7 @@ func (*TextPlain) CRC() uint32 {
 
 func (*TextPlain) ImplementsRichText() {}
 
+// Text hidden until the user clicks on it
 type TextSpoiler struct {
 	Text RichText
 }
@@ -10588,6 +10744,7 @@ func (*TextSuperscript) CRC() uint32 {
 
 func (*TextSuperscript) ImplementsRichText() {}
 
+// TON address, automatically detected by the server in a rich message
 type TextTonAddress struct {
 	Text RichText
 }
@@ -10922,6 +11079,8 @@ type SendMessageAction interface {
 	tl.Object
 	ImplementsSendMessageAction()
 }
+
+// Used by bots to stream a rich message while it's being generated
 type InputSendMessageRichMessageDraftAction struct {
 	CanStop     bool `tl:"flag:0,encoded_in_bitflags"`
 	KeepOnStop  bool `tl:"flag:1,encoded_in_bitflags"`
@@ -11046,6 +11205,7 @@ func (*SendMessageRecordVideoAction) CRC() uint32 {
 
 func (*SendMessageRecordVideoAction) ImplementsSendMessageAction() {}
 
+// A bot is streaming a rich message while it's being generated
 type SendMessageRichMessageDraftAction struct {
 	CanStop     bool `tl:"flag:0,encoded_in_bitflags"`
 	KeepOnStop  bool `tl:"flag:1,encoded_in_bitflags"`
@@ -11063,6 +11223,7 @@ func (*SendMessageRichMessageDraftAction) FlagIndex() int {
 
 func (*SendMessageRichMessageDraftAction) ImplementsSendMessageAction() {}
 
+// The user stopped the generation of a message streamed by a bot
 type SendMessageStopDraftAction struct {
 	RandomID int64
 }
@@ -11102,7 +11263,7 @@ func (*SendMessageTypingAction) ImplementsSendMessageAction() {}
 
 // User is uploading a voice message.
 type SendMessageUploadAudioAction struct {
-	Progress int32 // Progress percentage
+	Progress int32
 }
 
 func (*SendMessageUploadAudioAction) CRC() uint32 {
@@ -11113,7 +11274,7 @@ func (*SendMessageUploadAudioAction) ImplementsSendMessageAction() {}
 
 // User is uploading a file.
 type SendMessageUploadDocumentAction struct {
-	Progress int32 // Progress percentage
+	Progress int32
 }
 
 func (*SendMessageUploadDocumentAction) CRC() uint32 {
@@ -11124,7 +11285,7 @@ func (*SendMessageUploadDocumentAction) ImplementsSendMessageAction() {}
 
 // User is uploading a photo.
 type SendMessageUploadPhotoAction struct {
-	Progress int32 // Progress percentage
+	Progress int32
 }
 
 func (*SendMessageUploadPhotoAction) CRC() uint32 {
@@ -11135,7 +11296,7 @@ func (*SendMessageUploadPhotoAction) ImplementsSendMessageAction() {}
 
 // User is uploading a round video
 type SendMessageUploadRoundAction struct {
-	Progress int32 // Progress percentage
+	Progress int32
 }
 
 func (*SendMessageUploadRoundAction) CRC() uint32 {
@@ -11146,7 +11307,7 @@ func (*SendMessageUploadRoundAction) ImplementsSendMessageAction() {}
 
 // User is uploading a video.
 type SendMessageUploadVideoAction struct {
-	Progress int32 // Progress percentage
+	Progress int32
 }
 
 func (*SendMessageUploadVideoAction) CRC() uint32 {
@@ -11168,6 +11329,8 @@ type ShareTheme interface {
 	tl.Object
 	ImplementsShareTheme()
 }
+
+// A share theme based on a collectible gift, only used when changing the theme.
 type InputShareThemeGift struct {
 	Stargift InputSavedStarGift
 }
@@ -11178,6 +11341,7 @@ func (*InputShareThemeGift) CRC() uint32 {
 
 func (*InputShareThemeGift) ImplementsShareTheme() {}
 
+// The default share theme.
 type ShareThemeDefault struct{}
 
 func (*ShareThemeDefault) CRC() uint32 {
@@ -11186,6 +11350,7 @@ func (*ShareThemeDefault) CRC() uint32 {
 
 func (*ShareThemeDefault) ImplementsShareTheme() {}
 
+// A share theme with emojis placed on a background. At least one of the two flags must be set.
 type ShareThemeEmojiBackdrop struct {
 	BackdropID int32      `tl:"flag:0"`
 	Emojis     []Reaction `tl:"flag:1"`
@@ -11201,6 +11366,7 @@ func (*ShareThemeEmojiBackdrop) FlagIndex() int {
 
 func (*ShareThemeEmojiBackdrop) ImplementsShareTheme() {}
 
+// A share theme based on a collectible gift.
 type ShareThemeGift struct {
 	Stargift StarGift
 }
@@ -11215,6 +11381,8 @@ type ShareThemeBackdrops interface {
 	tl.Object
 	ImplementsShareThemeBackdrops()
 }
+
+// The list of available backdrops of share themes.
 type ShareThemeBackdropsObj struct {
 	Hash      int32
 	Backdrops []*ShareThemeBackdropOption
@@ -11226,6 +11394,7 @@ func (*ShareThemeBackdropsObj) CRC() uint32 {
 
 func (*ShareThemeBackdropsObj) ImplementsShareThemeBackdrops() {}
 
+// The list of available backdrops of share themes hasn't changed.
 type ShareThemeBackdropsNotModified struct{}
 
 func (*ShareThemeBackdropsNotModified) CRC() uint32 {
@@ -11241,34 +11410,35 @@ type StarGift interface {
 
 // Represents a star gift
 type StarGiftObj struct {
-	Limited             bool                `tl:"flag:0,encoded_in_bitflags"`  // Whether this is a limited-supply gift.
-	SoldOut             bool                `tl:"flag:1,encoded_in_bitflags"`  // Whether this gift sold out and cannot be bought anymore.
-	Birthday            bool                `tl:"flag:2,encoded_in_bitflags"`  // Whether this is a birthday-themed gift
-	RequirePremium      bool                `tl:"flag:7,encoded_in_bitflags"`  // This gift can only be bought by users with a Premium subscription.
-	LimitedPerUser      bool                `tl:"flag:8,encoded_in_bitflags"`  // If set, the maximum number of gifts of this type that can be owned by a single user is limited and specified in `per_user_total`, and the remaining slots for the current user in `per_user_remains`.
-	PeerColorAvailable  bool                `tl:"flag:10,encoded_in_bitflags"` // If set, collectible gifts of this type may be used to generate a message color palette and pattern.
-	Auction             bool                `tl:"flag:11,encoded_in_bitflags"` // If set, this is a collectible gift that can only be bought through a collectible gift auction.
-	ID                  int64               // Identifier of the gift
-	Sticker             Document            // Sticker that represents the gift.
-	Stars               int64               // Price of the gift in Telegram Stars.
-	AvailabilityRemains int32               `tl:"flag:0"` // For limited-supply gifts: the remaining number of gifts that may be bought.
-	AvailabilityTotal   int32               `tl:"flag:0"` // For limited-supply gifts: the total number of gifts that was available in the initial supply.
-	AvailabilityResale  int64               `tl:"flag:4"` // The total number of (upgraded to collectibles) gifts of this type currently on resale
-	ConvertStars        int64               // The receiver of this gift may convert it to this many Telegram Stars, instead of displaying it on their profile page. `convert_stars` will be equal to `stars` only if the gift was bought using recently bought Telegram Stars, otherwise it will be less than `stars`.
-	FirstSaleDate       int32               `tl:"flag:1"`  // For sold out gifts only: when was the gift first bought.
-	LastSaleDate        int32               `tl:"flag:1"`  // For sold out gifts only: when was the gift last bought.
-	UpgradeStars        int64               `tl:"flag:3"`  // The number of Telegram Stars the user can pay to convert the gift into a collectible gift.
-	ResellMinStars      int64               `tl:"flag:4"`  // The minimum price in Stars for gifts of this type currently on resale.
-	Title               string              `tl:"flag:5"`  // Title of the gift
-	ReleasedBy          Peer                `tl:"flag:6"`  // This gift was released by the specified peer.
-	PerUserTotal        int32               `tl:"flag:8"`  // Maximum number of gifts of this type that can be owned by any user.
-	PerUserRemains      int32               `tl:"flag:8"`  // Remaining number of gifts of this type that can be owned by the current user.
-	LockedUntilDate     int32               `tl:"flag:9"`  // If set, the specified gift <em>possibly</em> cannot be sent until the specified date
-	AuctionSlug         string              `tl:"flag:11"` // Always set for gifts that can be bought on auctions, contains the auction deep link slug.
-	GiftsPerRound       int32               `tl:"flag:11"` // Always set for gifts that can be bought on auctions, contains the number of gifts of this kind that are distributed on every round.
-	AuctionStartDate    int32               `tl:"flag:11"` // Always set for gifts that can be bought on auctions, contains the UNIX timestamp indicating when will the auction start (or when the auction started, if it points to the past).
-	UpgradeVariants     int32               `tl:"flag:12"` // Total number of possible collectible variants for this gift type.
-	Background          *StarGiftBackground `tl:"flag:13"` // Default background palette for this gift type, used when rendering gift cards and previews before a specific collectible backdrop is chosen.
+	Limited             bool `tl:"flag:0,encoded_in_bitflags"`
+	SoldOut             bool `tl:"flag:1,encoded_in_bitflags"`
+	Birthday            bool `tl:"flag:2,encoded_in_bitflags"`
+	RequirePremium      bool `tl:"flag:7,encoded_in_bitflags"`
+	LimitedPerUser      bool `tl:"flag:8,encoded_in_bitflags"`
+	PeerColorAvailable  bool `tl:"flag:10,encoded_in_bitflags"`
+	Auction             bool `tl:"flag:11,encoded_in_bitflags"`
+	New                 bool `tl:"flag:14,encoded_in_bitflags"`
+	ID                  int64
+	Sticker             Document
+	Stars               int64
+	AvailabilityRemains int32 `tl:"flag:0"`
+	AvailabilityTotal   int32 `tl:"flag:0"`
+	AvailabilityResale  int64 `tl:"flag:4"`
+	ConvertStars        int64
+	FirstSaleDate       int32               `tl:"flag:1"`
+	LastSaleDate        int32               `tl:"flag:1"`
+	UpgradeStars        int64               `tl:"flag:3"`
+	ResellMinStars      int64               `tl:"flag:4"`
+	Title               string              `tl:"flag:5"`
+	ReleasedBy          Peer                `tl:"flag:6"`
+	PerUserTotal        int32               `tl:"flag:8"`
+	PerUserRemains      int32               `tl:"flag:8"`
+	LockedUntilDate     int32               `tl:"flag:9"`
+	AuctionSlug         string              `tl:"flag:11"`
+	GiftsPerRound       int32               `tl:"flag:11"`
+	AuctionStartDate    int32               `tl:"flag:11"`
+	UpgradeVariants     int32               `tl:"flag:12"`
+	Background          *StarGiftBackground `tl:"flag:13"`
 }
 
 func (*StarGiftObj) CRC() uint32 {
@@ -11526,18 +11696,18 @@ type StarGiftAuctionState interface {
 
 // Represents an active or pending auction.
 type StarGiftAuctionStateObj struct {
-	Version      int32                  // Only apply incoming starGiftAuctionState constructors if the received `version` is bigger than the locally cached `version`.
-	StartDate    int32                  // UNIX timestamp indicating when the auction will start (or when it started, if it's in the past).
-	EndDate      int32                  // UNIX timestamp indicating when the auction will end
-	MinBidAmount int64                  // Minumum allowed bid amount in Telegram Stars: only applicable if the user hasn't made a bid yet, otherwise must be overridden to the value of starGiftAuctionUserState.`min_bid_amount` (which will be set if and only if the user already made a bid to this auction).
-	BidLevels    []*AuctionBidLevel     // Contains a sparse list of bids starting from the top bids, a more detailed description is available in the docs.
-	TopBidders   []int64                // User IDs of the top 3 bidders (the user constructors will be returned as min constructors in the containing object).
-	NextRoundAt  int32                  // UNIX timestamp indicating when the current auction round will end, distributing starGift.`gifts_per_round` gifts to the top starGift.`gifts_per_round` bidders.
-	LastGiftNum  int32                  // The number of gifts that were distributed in the previous round (also used to compute the approximated index of the gift that the current user will receive, `last_gift_num + approx_pos`
-	GiftsLeft    int32                  // The remaining number of gifts that are yet to be distributed.
-	CurrentRound int32                  // The current round number (starting from 1).
-	TotalRounds  int32                  // The total number of rounds in this auction.
-	Rounds       []StarGiftAuctionRound // Detailed round information.
+	Version      int32
+	StartDate    int32
+	EndDate      int32
+	MinBidAmount int64
+	BidLevels    []*AuctionBidLevel
+	TopBidders   []int64
+	NextRoundAt  int32
+	LastGiftNum  int32
+	GiftsLeft    int32
+	CurrentRound int32
+	TotalRounds  int32
+	Rounds       []StarGiftAuctionRound
 }
 
 func (*StarGiftAuctionStateObj) CRC() uint32 {
@@ -11786,29 +11956,29 @@ type StoryItem interface {
 
 // Represents a story.
 type StoryItemObj struct {
-	Pinned           bool            `tl:"flag:5,encoded_in_bitflags"`  // Whether this story is pinned on the user's profile
-	Public           bool            `tl:"flag:7,encoded_in_bitflags"`  // Whether this story is public and can be viewed by everyone
-	CloseFriends     bool            `tl:"flag:8,encoded_in_bitflags"`  // Whether this story can only be viewed by our close friends
-	Min              bool            `tl:"flag:9,encoded_in_bitflags"`  // Full information about this story was omitted for space and performance reasons; use stories.getStoriesByID to fetch full info about this story when and if needed.
-	Noforwards       bool            `tl:"flag:10,encoded_in_bitflags"` // Whether this story is protected and thus cannot be forwarded; clients should also prevent users from saving attached media (i.e. videos should only be streamed, photos should be kept in RAM, et cetera).
-	Edited           bool            `tl:"flag:11,encoded_in_bitflags"` // Indicates whether the story was edited.
-	Contacts         bool            `tl:"flag:12,encoded_in_bitflags"` // Whether this story can only be viewed by our contacts
-	SelectedContacts bool            `tl:"flag:13,encoded_in_bitflags"` // Whether this story can only be viewed by a select list of our contacts
-	Out              bool            `tl:"flag:16,encoded_in_bitflags"` // indicates whether we sent this story.
-	ID               int32           // ID of the story.
-	Date             int32           // When was the story posted.
-	FromID           Peer            `tl:"flag:18"` // Sender of the story.
-	FwdFrom          *StoryFwdHeader `tl:"flag:17"` // For reposted stories, contains info about the original story.
-	ExpireDate       int32           // When does the story expire.
-	Caption          string          `tl:"flag:0"` // Story caption.
-	Entities         []MessageEntity `tl:"flag:1"` // Message entities for styled text
-	Media            MessageMedia    // Story media.
-	MediaAreas       []MediaArea     `tl:"flag:14"` // List of media areas
-	Privacy          []PrivacyRule   `tl:"flag:2"`  // Privacy rules indicating who can and can't view this story
-	Views            *StoryViews     `tl:"flag:3"`  // View date and reaction information
-	SentReaction     Reaction        `tl:"flag:15"` // The reaction we sent.
-	Albums           []int32         `tl:"flag:19"` // Albums this story is part of.
-	Music            Document        `tl:"flag:20"` // If set, the audio track played as background music for the story.
+	Pinned           bool `tl:"flag:5,encoded_in_bitflags"`
+	Public           bool `tl:"flag:7,encoded_in_bitflags"`
+	CloseFriends     bool `tl:"flag:8,encoded_in_bitflags"`
+	Min              bool `tl:"flag:9,encoded_in_bitflags"`
+	Noforwards       bool `tl:"flag:10,encoded_in_bitflags"`
+	Edited           bool `tl:"flag:11,encoded_in_bitflags"`
+	Contacts         bool `tl:"flag:12,encoded_in_bitflags"`
+	SelectedContacts bool `tl:"flag:13,encoded_in_bitflags"`
+	Out              bool `tl:"flag:16,encoded_in_bitflags"`
+	ID               int32
+	Date             int32
+	FromID           Peer            `tl:"flag:18"`
+	FwdFrom          *StoryFwdHeader `tl:"flag:17"`
+	ExpireDate       int32
+	Caption          string          `tl:"flag:0"`
+	Entities         []MessageEntity `tl:"flag:1"`
+	Media            MessageMedia
+	MediaAreas       []MediaArea   `tl:"flag:14"`
+	Privacy          []PrivacyRule `tl:"flag:2"`
+	Views            *StoryViews   `tl:"flag:3"`
+	SentReaction     Reaction      `tl:"flag:15"`
+	Albums           []int32       `tl:"flag:19"`
+	Music            Document      `tl:"flag:20"`
 }
 
 func (*StoryItemObj) CRC() uint32 {
@@ -12097,10 +12267,10 @@ func (*UpdateBotEditBusinessMessage) ImplementsUpdate() {}
 
 // Sent to guest bots when a user invokes the bot as a guest in a chat. The bot should reply by invoking messages.setBotGuestChatResult
 type UpdateBotGuestChatQuery struct {
-	QueryID           int64     // Query identifier, to be passed to messages.setBotGuestChatResult when replying
-	Message           Message   // The message that triggered the query
-	ReferenceMessages []Message `tl:"flag:0"` // Additional context messages referenced by the triggering message (for example replied-to messages)
-	Qts               int32     // Persistent timestamp (`qts`) of the update, used by bots to receive updates of this type
+	QueryID           int64
+	Message           Message
+	ReferenceMessages []Message `tl:"flag:0"`
+	Qts               int32
 }
 
 func (*UpdateBotGuestChatQuery) CRC() uint32 {
@@ -12235,6 +12405,53 @@ func (*UpdateBotPrecheckoutQuery) FlagIndex() int {
 
 func (*UpdateBotPrecheckoutQuery) ImplementsUpdate() {}
 
+// The profile widget of a bot was changed or removed.
+type UpdateBotProfileWidget struct {
+	BotID  int64
+	Widget *BotProfileWidget `tl:"flag:0"`
+}
+
+func (*UpdateBotProfileWidget) CRC() uint32 {
+	return 0x8ecbfbed
+}
+
+func (*UpdateBotProfileWidget) FlagIndex() int {
+	return 0
+}
+
+func (*UpdateBotProfileWidget) ImplementsUpdate() {}
+
+// A bot has changed the chat data of its profile widget for the current user.
+type UpdateBotProfileWidgetData struct {
+	BotID    int64
+	ChatData string
+}
+
+func (*UpdateBotProfileWidgetData) CRC() uint32 {
+	return 0xe8c61aa8
+}
+
+func (*UpdateBotProfileWidgetData) ImplementsUpdate() {}
+
+// The profile widget of the current bot has sent a query
+type UpdateBotProfileWidgetQuery struct {
+	QueryID    int64
+	QueryType  WidgetQueryType
+	UserID     int64
+	Data       []byte
+	WalletCard *WalletCard `tl:"flag:0"`
+}
+
+func (*UpdateBotProfileWidgetQuery) CRC() uint32 {
+	return 0xa9e0f526
+}
+
+func (*UpdateBotProfileWidgetQuery) FlagIndex() int {
+	return 0
+}
+
+func (*UpdateBotProfileWidgetQuery) ImplementsUpdate() {}
+
 // Bots only: a user has purchased a paid media.
 type UpdateBotPurchasedPaidMedia struct {
 	UserID  int64  // The user that bought the media
@@ -12262,6 +12479,7 @@ func (*UpdateBotShippingQuery) CRC() uint32 {
 
 func (*UpdateBotShippingQuery) ImplementsUpdate() {}
 
+// The status of a subscription to the current bot has changed.
 type UpdateBotStarsSubscription struct {
 	Canceled      bool `tl:"flag:0,encoded_in_bitflags"`
 	PaymentFailed bool `tl:"flag:1,encoded_in_bitflags"`
@@ -12319,6 +12537,7 @@ func (*UpdateBotWebhookJsonQuery) CRC() uint32 {
 
 func (*UpdateBotWebhookJsonQuery) ImplementsUpdate() {}
 
+// A forward of a shared widget has sent a query
 type UpdateBotWidgetCopyQuery struct {
 	QueryID    int64
 	QueryType  WidgetQueryType
@@ -12338,6 +12557,7 @@ func (*UpdateBotWidgetCopyQuery) FlagIndex() int {
 
 func (*UpdateBotWidgetCopyQuery) ImplementsUpdate() {}
 
+// A widget in a message sent by the current bot has sent a query
 type UpdateBotWidgetQuery struct {
 	QueryID      int64
 	QueryType    WidgetQueryType
@@ -12384,7 +12604,7 @@ func (*UpdateBusinessBotCallbackQuery) ImplementsUpdate() {}
 
 // Channel/supergroup (channel and/or channelFull) information was updated.
 type UpdateChannel struct {
-	ChannelID int64 // Channel ID
+	ChannelID int64
 }
 
 func (*UpdateChannel) CRC() uint32 {
@@ -12624,10 +12844,10 @@ func (*UpdateChatParticipantDelete) ImplementsUpdate() {}
 
 // The tag of a participant of a basic group has changed.
 type UpdateChatParticipantRank struct {
-	ChatID  int64  // Basic group ID.
-	UserID  int64  // User ID.
-	Rank    string // The new tag.
-	Version int32  // Used similarly to `pts` values to deduplicate/update outdated chat information as specified here.
+	ChatID  int64
+	UserID  int64
+	Rank    string
+	Version int32
 }
 
 func (*UpdateChatParticipantRank) CRC() uint32 {
@@ -12703,6 +12923,7 @@ func (*UpdateDeleteChannelMessages) CRC() uint32 {
 
 func (*UpdateDeleteChannelMessages) ImplementsUpdate() {}
 
+// Some ephemeral messages or welcome messages were deleted.
 type UpdateDeleteEphemeralMessages struct {
 	Peer Peer
 	Ids  []int32
@@ -12880,6 +13101,7 @@ func (*UpdateEditChannelMessage) CRC() uint32 {
 
 func (*UpdateEditChannelMessage) ImplementsUpdate() {}
 
+// An ephemeral message or a welcome message was edited.
 type UpdateEditEphemeralMessage struct {
 	Message *EphemeralMessage
 }
@@ -12890,6 +13112,7 @@ func (*UpdateEditEphemeralMessage) CRC() uint32 {
 
 func (*UpdateEditEphemeralMessage) ImplementsUpdate() {}
 
+// A forum topic was modified; only the flags of the modified fields are set.
 type UpdateEditForumTopic struct {
 	Peer        Peer
 	TopicID     int32
@@ -12969,6 +13192,7 @@ func (*UpdateEncryption) CRC() uint32 {
 
 func (*UpdateEncryption) ImplementsUpdate() {}
 
+// A callback button attached to an ephemeral message was pressed, received only by bots.
 type UpdateEphemeralBotCallbackQuery struct {
 	QueryID      int64
 	UserID       int64
@@ -13010,6 +13234,17 @@ func (*UpdateFolderPeers) CRC() uint32 {
 }
 
 func (*UpdateFolderPeers) ImplementsUpdate() {}
+
+// The feed settings were changed from another session.
+type UpdateForYouSettings struct {
+	Settings *FeedSettings
+}
+
+func (*UpdateForYouSettings) CRC() uint32 {
+	return 0xb61725ae
+}
+
+func (*UpdateForYouSettings) ImplementsUpdate() {}
 
 // Live geoposition message was viewed
 type UpdateGeoLiveViewed struct {
@@ -13128,6 +13363,7 @@ func (*UpdateInlineBotCallbackQuery) FlagIndex() int {
 
 func (*UpdateInlineBotCallbackQuery) ImplementsUpdate() {}
 
+// A widget in a message sent via the current bot has sent a query
 type UpdateInlineBotWidgetQuery struct {
 	QueryID         int64
 	QueryType       WidgetQueryType
@@ -13150,6 +13386,7 @@ func (*UpdateInlineBotWidgetQuery) FlagIndex() int {
 
 func (*UpdateInlineBotWidgetQuery) ImplementsUpdate() {}
 
+// A guard bot took a decision on a join request of the current user, after showing a Mini App.
 type UpdateJoinChatWebViewDecision struct {
 	Peer    Peer
 	QueryID int64
@@ -13195,9 +13432,9 @@ func (*UpdateLoginToken) ImplementsUpdate() {}
 
 // Manager bots only: a bot managed by the currently logged in bot was created or updated.
 type UpdateManagedBot struct {
-	UserID int64 // The ID of the user that owns of the newly created or edited managed bot.
-	BotID  int64 // The ID of the managed bot.
-	Qts    int32 // New qts value, see updates for more info.
+	UserID int64
+	BotID  int64
+	Qts    int32
 }
 
 func (*UpdateManagedBot) CRC() uint32 {
@@ -13285,6 +13522,7 @@ func (*UpdateMessageReactions) FlagIndex() int {
 
 func (*UpdateMessageReactions) ImplementsUpdate() {}
 
+// A bot has changed the data of a widget in a message
 type UpdateMessageWidgetData struct {
 	Peer           Peer
 	MsgID          int32
@@ -13358,6 +13596,7 @@ func (*UpdateNewAuthorization) FlagIndex() int {
 
 func (*UpdateNewAuthorization) ImplementsUpdate() {}
 
+// A business bot was connected to the current account
 type UpdateNewBotConnection struct {
 	Confirmed bool `tl:"flag:0,encoded_in_bitflags"`
 	BotID     int64
@@ -13401,6 +13640,7 @@ func (*UpdateNewEncryptedMessage) CRC() uint32 {
 
 func (*UpdateNewEncryptedMessage) ImplementsUpdate() {}
 
+// A new ephemeral message was sent or received, or a new welcome message was added.
 type UpdateNewEphemeralMessage struct {
 	Message *EphemeralMessage
 }
@@ -13828,6 +14068,24 @@ func (*UpdateReadFeaturedStickers) CRC() uint32 {
 
 func (*UpdateReadFeaturedStickers) ImplementsUpdate() {}
 
+// Posts in the chronological feed were read
+type UpdateReadFeed struct {
+	FilterID         int32
+	MaxPosition      *FeedPosition
+	UnreadCount      int32 `tl:"flag:0"`
+	UnreadMutedCount int32 `tl:"flag:0"`
+}
+
+func (*UpdateReadFeed) CRC() uint32 {
+	return 0x74585fb1
+}
+
+func (*UpdateReadFeed) FlagIndex() int {
+	return 0
+}
+
+func (*UpdateReadFeed) ImplementsUpdate() {}
+
 // Incoming messages were read
 type UpdateReadHistoryInbox struct {
 	FolderID         int32 `tl:"flag:0"` // Peer folder ID, for more info click here
@@ -14013,6 +14271,7 @@ func (*UpdateSentStoryReaction) CRC() uint32 {
 
 func (*UpdateSentStoryReaction) ImplementsUpdate() {}
 
+// Info about a transfer sent from the wallet of the current user
 type UpdateSentWalletTransaction struct {
 	Gasless     bool `tl:"flag:0,encoded_in_bitflags"`
 	MsgHash     string
@@ -14049,6 +14308,17 @@ func (*UpdateServiceNotification) FlagIndex() int {
 }
 
 func (*UpdateServiceNotification) ImplementsUpdate() {}
+
+// The SIM binding state of the current account or session has changed.
+type UpdateSimBindState struct {
+	State *AccountSimBindState
+}
+
+func (*UpdateSimBindState) CRC() uint32 {
+	return 0xc5adbac5
+}
+
+func (*UpdateSimBindState) ImplementsUpdate() {}
 
 // A new SMS job was received
 type UpdateSmsJob struct {
@@ -14215,6 +14485,7 @@ func (*UpdateTranscribedAudio) FlagIndex() int {
 
 func (*UpdateTranscribedAudio) ImplementsUpdate() {}
 
+// The pending transcription of an audio file started with messages.transcribeAudioFile was updated.
 type UpdateTranscribedAudioFile struct {
 	Pending         bool `tl:"flag:0,encoded_in_bitflags"`
 	TranscriptionID int64
@@ -14233,7 +14504,7 @@ func (*UpdateTranscribedAudioFile) ImplementsUpdate() {}
 
 // User (user and/or userFull) information was updated.
 type UpdateUser struct {
-	UserID int64 // User ID
+	UserID int64
 }
 
 func (*UpdateUser) CRC() uint32 {
@@ -14309,6 +14580,7 @@ func (*UpdateUserTyping) FlagIndex() int {
 
 func (*UpdateUserTyping) ImplementsUpdate() {}
 
+// Info about the available gasless transfers has changed
 type UpdateWalletGaslessInfo struct {
 	Available      bool `tl:"flag:0,encoded_in_bitflags"`
 	Left           int32
@@ -14327,6 +14599,7 @@ func (*UpdateWalletGaslessInfo) FlagIndex() int {
 
 func (*UpdateWalletGaslessInfo) ImplementsUpdate() {}
 
+// The state of the wallet of the current user has changed
 type UpdateWalletState struct {
 	State WalletState
 }
@@ -14337,6 +14610,7 @@ func (*UpdateWalletState) CRC() uint32 {
 
 func (*UpdateWalletState) ImplementsUpdate() {}
 
+// Some TON Connect sessions must be closed by the client.
 type UpdateWalletTonConnectPendingDisconnect struct {
 	SessionIds []int64
 }
@@ -14347,6 +14621,7 @@ func (*UpdateWalletTonConnectPendingDisconnect) CRC() uint32 {
 
 func (*UpdateWalletTonConnectPendingDisconnect) ImplementsUpdate() {}
 
+// The state of a TON Connect session has changed.
 type UpdateWalletTonConnectSession struct {
 	Session *TonConnectSession
 }
@@ -14357,6 +14632,7 @@ func (*UpdateWalletTonConnectSession) CRC() uint32 {
 
 func (*UpdateWalletTonConnectSession) ImplementsUpdate() {}
 
+// An in-app browser website exception was added, changed or removed.
 type UpdateWebBrowserException struct {
 	Delete              bool `tl:"flag:1,encoded_in_bitflags"`
 	OpenExternalBrowser bool `tl:"flag:0"`
@@ -14373,6 +14649,7 @@ func (*UpdateWebBrowserException) FlagIndex() int {
 
 func (*UpdateWebBrowserException) ImplementsUpdate() {}
 
+// The in-app browser settings have changed.
 type UpdateWebBrowserSettings struct {
 	OpenExternalBrowser bool `tl:"flag:0,encoded_in_bitflags"`
 	DisplayCloseButton  bool `tl:"flag:1,encoded_in_bitflags"`
@@ -14908,6 +15185,8 @@ type WalletOnchainGiftAction interface {
 	tl.Object
 	ImplementsWalletOnchainGiftAction()
 }
+
+// A collectible gift was bought on-chain, or sold if walletTransaction.`incoming` is set.
 type WalletOnchainGiftActionBuy struct{}
 
 func (*WalletOnchainGiftActionBuy) CRC() uint32 {
@@ -14916,6 +15195,7 @@ func (*WalletOnchainGiftActionBuy) CRC() uint32 {
 
 func (*WalletOnchainGiftActionBuy) ImplementsWalletOnchainGiftAction() {}
 
+// A collectible gift was put on sale on-chain, or its price was changed.
 type WalletOnchainGiftActionChangePrice struct {
 	OldPrice int64 `tl:"flag:0"`
 	NewPrice int64
@@ -14931,6 +15211,7 @@ func (*WalletOnchainGiftActionChangePrice) FlagIndex() int {
 
 func (*WalletOnchainGiftActionChangePrice) ImplementsWalletOnchainGiftAction() {}
 
+// A collectible gift was removed from on-chain sale.
 type WalletOnchainGiftActionDelist struct{}
 
 func (*WalletOnchainGiftActionDelist) CRC() uint32 {
@@ -14939,6 +15220,7 @@ func (*WalletOnchainGiftActionDelist) CRC() uint32 {
 
 func (*WalletOnchainGiftActionDelist) ImplementsWalletOnchainGiftAction() {}
 
+// An on-chain purchase offer was accepted.
 type WalletOnchainGiftActionOfferAccept struct {
 	Buyer               bool `tl:"flag:0,encoded_in_bitflags"`
 	OfferAddress        string
@@ -14957,6 +15239,7 @@ func (*WalletOnchainGiftActionOfferAccept) FlagIndex() int {
 
 func (*WalletOnchainGiftActionOfferAccept) ImplementsWalletOnchainGiftAction() {}
 
+// An on-chain purchase offer was withdrawn by the buyer.
 type WalletOnchainGiftActionOfferCancel struct {
 	OfferAddress        string
 	CounterpartyAddress string `tl:"flag:0"`
@@ -14975,6 +15258,7 @@ func (*WalletOnchainGiftActionOfferCancel) FlagIndex() int {
 
 func (*WalletOnchainGiftActionOfferCancel) ImplementsWalletOnchainGiftAction() {}
 
+// An on-chain purchase offer was created.
 type WalletOnchainGiftActionOfferCreate struct {
 	OfferAddress        string
 	CounterpartyAddress string `tl:"flag:0"`
@@ -14994,6 +15278,7 @@ func (*WalletOnchainGiftActionOfferCreate) FlagIndex() int {
 
 func (*WalletOnchainGiftActionOfferCreate) ImplementsWalletOnchainGiftAction() {}
 
+// An on-chain purchase offer was declined by the owner of the gift, or canceled by Telegram.
 type WalletOnchainGiftActionOfferDecline struct {
 	OfferAddress        string
 	CounterpartyAddress string `tl:"flag:0"`
@@ -15011,6 +15296,7 @@ func (*WalletOnchainGiftActionOfferDecline) FlagIndex() int {
 
 func (*WalletOnchainGiftActionOfferDecline) ImplementsWalletOnchainGiftAction() {}
 
+// An on-chain purchase offer has expired.
 type WalletOnchainGiftActionOfferExpire struct {
 	OfferAddress        string
 	CounterpartyAddress string `tl:"flag:0"`
@@ -15032,6 +15318,8 @@ type WalletState interface {
 	tl.Object
 	ImplementsWalletState()
 }
+
+// State of the wallet of the current user
 type WalletStateObj struct {
 	BackupEnabled   bool `tl:"flag:0,encoded_in_bitflags"`
 	CanExportPhrase bool `tl:"flag:1,encoded_in_bitflags"`
@@ -15051,6 +15339,7 @@ func (*WalletStateObj) FlagIndex() int {
 
 func (*WalletStateObj) ImplementsWalletState() {}
 
+// The current user has no wallet.
 type WalletStateEmpty struct {
 	Creating bool `tl:"flag:0,encoded_in_bitflags"`
 }
@@ -15069,6 +15358,8 @@ type WalletTransactionPeer interface {
 	tl.Object
 	ImplementsWalletTransactionPeer()
 }
+
+// The other side of the transaction is a TON address that isn't associated to a known Telegram user or channel.
 type WalletTransactionPeerAddress struct {
 	Address string
 	Domain  string `tl:"flag:0"`
@@ -15084,6 +15375,7 @@ func (*WalletTransactionPeerAddress) FlagIndex() int {
 
 func (*WalletTransactionPeerAddress) ImplementsWalletTransactionPeer() {}
 
+// The other side of the transaction is a Telegram channel.
 type WalletTransactionPeerChannel struct {
 	ChannelID int64
 	Address   string
@@ -15100,6 +15392,7 @@ func (*WalletTransactionPeerChannel) FlagIndex() int {
 
 func (*WalletTransactionPeerChannel) ImplementsWalletTransactionPeer() {}
 
+// The wallet transaction is an on-chain operation with a collectible gift, like a sale or a purchase offer
 type WalletTransactionPeerOnchainGift struct {
 	Action WalletOnchainGiftAction
 }
@@ -15110,6 +15403,7 @@ func (*WalletTransactionPeerOnchainGift) CRC() uint32 {
 
 func (*WalletTransactionPeerOnchainGift) ImplementsWalletTransactionPeer() {}
 
+// The wallet transaction is a purchase through an on-ramp provider.
 type WalletTransactionPeerOnramp struct {
 	Address      string
 	Domain       string `tl:"flag:0"`
@@ -15126,6 +15420,18 @@ func (*WalletTransactionPeerOnramp) FlagIndex() int {
 
 func (*WalletTransactionPeerOnramp) ImplementsWalletTransactionPeer() {}
 
+// Staking operation.
+type WalletTransactionPeerStaking struct {
+	Action WalletStakingAction
+}
+
+func (*WalletTransactionPeerStaking) CRC() uint32 {
+	return 0x9f7783f7
+}
+
+func (*WalletTransactionPeerStaking) ImplementsWalletTransactionPeer() {}
+
+// The wallet transaction is a collectible gift withdrawn from Telegram to the wallet or deposited from the wallet to Telegram
 type WalletTransactionPeerTelegramGift struct {
 	OwnProfile bool `tl:"flag:0,encoded_in_bitflags"`
 }
@@ -15140,6 +15446,7 @@ func (*WalletTransactionPeerTelegramGift) FlagIndex() int {
 
 func (*WalletTransactionPeerTelegramGift) ImplementsWalletTransactionPeer() {}
 
+// Transaction of another type, that should be displayed as a generic deposit or withdrawal.
 type WalletTransactionPeerUnsupported struct{}
 
 func (*WalletTransactionPeerUnsupported) CRC() uint32 {
@@ -15148,6 +15455,7 @@ func (*WalletTransactionPeerUnsupported) CRC() uint32 {
 
 func (*WalletTransactionPeerUnsupported) ImplementsWalletTransactionPeer() {}
 
+// The other side of the transaction is a Telegram user.
 type WalletTransactionPeerUser struct {
 	UserID  int64
 	Address string
@@ -15205,26 +15513,26 @@ type WebPage interface {
 
 // Webpage preview
 type WebPageObj struct {
-	HasLargeMedia   bool               `tl:"flag:13,encoded_in_bitflags"` // Whether the size of the media in the preview can be changed.
-	VideoCoverPhoto bool               `tl:"flag:14,encoded_in_bitflags"` // Represents a custom video cover.
-	ID              int64              // Preview ID
-	URL             string             // URL of previewed webpage
-	DisplayURL      string             // Webpage URL to be displayed to the user
-	Hash            int32              // Hash used for caching, for more info click here
-	Type            string             `tl:"flag:0"`  // Type of the web page, which influences how the preview is rendered (i.e. which extra action button is offered, where the media is taken from, and which WebPageAttribute is present in the `attributes` field). See above for the list of possible values.
-	SiteName        string             `tl:"flag:1"`  // Short name of the site (e.g., Google Docs, App Store)
-	Title           string             `tl:"flag:2"`  // Title of the content
-	Description     string             `tl:"flag:3"`  // Content description
-	Photo           Photo              `tl:"flag:4"`  // Image representing the content
-	EmbedURL        string             `tl:"flag:5"`  // URL to show in the embedded preview
-	EmbedType       string             `tl:"flag:5"`  // MIME type of the embedded preview, (e.g., text/html or video/mp4)
-	EmbedWidth      int32              `tl:"flag:6"`  // Width of the embedded preview
-	EmbedHeight     int32              `tl:"flag:6"`  // Height of the embedded preview
-	Duration        int32              `tl:"flag:7"`  // Duration of the content, in seconds
-	Author          string             `tl:"flag:8"`  // Author of the content
-	Document        Document           `tl:"flag:9"`  // Preview of the content as a media file
-	CachedPage      *Page              `tl:"flag:10"` // Page contents in instant view format
-	Attributes      []WebPageAttribute `tl:"flag:12"` // Webpage attributes
+	HasLargeMedia   bool `tl:"flag:13,encoded_in_bitflags"`
+	VideoCoverPhoto bool `tl:"flag:14,encoded_in_bitflags"`
+	ID              int64
+	URL             string
+	DisplayURL      string
+	Hash            int32
+	Type            string             `tl:"flag:0"`
+	SiteName        string             `tl:"flag:1"`
+	Title           string             `tl:"flag:2"`
+	Description     string             `tl:"flag:3"`
+	Photo           Photo              `tl:"flag:4"`
+	EmbedURL        string             `tl:"flag:5"`
+	EmbedType       string             `tl:"flag:5"`
+	EmbedWidth      int32              `tl:"flag:6"`
+	EmbedHeight     int32              `tl:"flag:6"`
+	Duration        int32              `tl:"flag:7"`
+	Author          string             `tl:"flag:8"`
+	Document        Document           `tl:"flag:9"`
+	CachedPage      *Page              `tl:"flag:10"`
+	Attributes      []WebPageAttribute `tl:"flag:12"`
 }
 
 func (*WebPageObj) CRC() uint32 {
@@ -15292,7 +15600,7 @@ type WebPageAttribute interface {
 
 // Webpage attribute attached to a webPage of type `telegram_aicomposetone`, generated when previewing a shared AI composer tone via an AI compose tone link.
 type WebPageAttributeAiComposeTone struct {
-	EmojiID int64 // Custom emoji ID of the tone's icon
+	EmojiID int64
 }
 
 func (*WebPageAttributeAiComposeTone) CRC() uint32 {
@@ -15303,8 +15611,8 @@ func (*WebPageAttributeAiComposeTone) ImplementsWebPageAttribute() {}
 
 // Contains info about a collectible gift auction for a webPage preview of an auction (the webPage will have a `type` of `telegram_auction`).
 type WebPageAttributeStarGiftAuction struct {
-	Gift    StarGift // The gift linked to the auction
-	EndDate int32    // Date when the auction will end (UNIX timestamp)
+	Gift    StarGift
+	EndDate int32
 }
 
 func (*WebPageAttributeStarGiftAuction) CRC() uint32 {
@@ -15315,7 +15623,7 @@ func (*WebPageAttributeStarGiftAuction) ImplementsWebPageAttribute() {}
 
 // Contains info about a gift collection for a webPage preview of a gift collection (the webPage will have a `type` of `telegram_collection`).
 type WebPageAttributeStarGiftCollection struct {
-	Icons []Document // Gifts in the collection.
+	Icons []Document
 }
 
 func (*WebPageAttributeStarGiftCollection) CRC() uint32 {
@@ -15326,9 +15634,9 @@ func (*WebPageAttributeStarGiftCollection) ImplementsWebPageAttribute() {}
 
 // Contains info about a stickerset, for a webPage preview of a stickerset deep link (the webPage will have a `type` of `telegram_stickerset`).
 type WebPageAttributeStickerSet struct {
-	Emojis    bool       `tl:"flag:0,encoded_in_bitflags"` // Whether this i s a custom emoji stickerset.
-	TextColor bool       `tl:"flag:1,encoded_in_bitflags"` // Whether the color of this TGS custom emoji stickerset should be changed to the text color when used in messages, the accent color if used as emoji status, white on chat photos, or another appropriate color based on context.
-	Stickers  []Document // A subset of the stickerset in the stickerset.
+	Emojis    bool `tl:"flag:0,encoded_in_bitflags"`
+	TextColor bool `tl:"flag:1,encoded_in_bitflags"`
+	Stickers  []Document
 }
 
 func (*WebPageAttributeStickerSet) CRC() uint32 {
@@ -15376,7 +15684,7 @@ func (*WebPageAttributeTheme) ImplementsWebPageAttribute() {}
 
 // Contains info about collectible gift for a webPage preview of a collectible gift (the webPage will have a `type` of `telegram_nft`).
 type WebPageAttributeUniqueStarGift struct {
-	Gift StarGift // The starGiftUnique constructor.
+	Gift StarGift
 }
 
 func (*WebPageAttributeUniqueStarGift) CRC() uint32 {
@@ -15389,6 +15697,8 @@ type WidgetQueryType interface {
 	tl.Object
 	ImplementsWidgetQueryType()
 }
+
+// A query with data for the bot
 type WidgetQueryTypeData struct {
 	WithWallet bool `tl:"flag:0,encoded_in_bitflags"`
 }
@@ -15403,6 +15713,7 @@ func (*WidgetQueryTypeData) FlagIndex() int {
 
 func (*WidgetQueryTypeData) ImplementsWidgetQueryType() {}
 
+// The user has sent the transaction requested by the widget
 type WidgetQueryTypeSentTransaction struct {
 	Wallet  *UserWallet
 	MsgHash string
@@ -15414,6 +15725,7 @@ func (*WidgetQueryTypeSentTransaction) CRC() uint32 {
 
 func (*WidgetQueryTypeSentTransaction) ImplementsWidgetQueryType() {}
 
+// The user has signed the data requested by the widget
 type WidgetQueryTypeSignData struct {
 	Wallet   *UserWallet
 	SignData *DataJson
@@ -15680,6 +15992,8 @@ type AccountWebBrowserSettings interface {
 	tl.Object
 	ImplementsAccountWebBrowserSettings()
 }
+
+// Contains the in-app browser settings of the current account.
 type AccountWebBrowserSettingsObj struct {
 	OpenExternalBrowser bool `tl:"flag:0,encoded_in_bitflags"`
 	DisplayCloseButton  bool `tl:"flag:1,encoded_in_bitflags"`
@@ -15698,6 +16012,7 @@ func (*AccountWebBrowserSettingsObj) FlagIndex() int {
 
 func (*AccountWebBrowserSettingsObj) ImplementsAccountWebBrowserSettings() {}
 
+// The in-app browser settings haven't changed.
 type AccountWebBrowserSettingsNotModified struct{}
 
 func (*AccountWebBrowserSettingsNotModified) CRC() uint32 {
@@ -16254,6 +16569,8 @@ type EphemeralWelcomeMessages interface {
 	tl.Object
 	ImplementsEphemeralWelcomeMessages()
 }
+
+// The welcome messages of a chat.
 type EphemeralWelcomeMessagesObj struct {
 	Hash     int64
 	Messages []*EphemeralMessage
@@ -16265,6 +16582,7 @@ func (*EphemeralWelcomeMessagesObj) CRC() uint32 {
 
 func (*EphemeralWelcomeMessagesObj) ImplementsEphemeralWelcomeMessages() {}
 
+// The welcome messages of the chat were not modified.
 type EphemeralWelcomeMessagesNotModified struct{}
 
 func (*EphemeralWelcomeMessagesNotModified) CRC() uint32 {
@@ -16272,6 +16590,69 @@ func (*EphemeralWelcomeMessagesNotModified) CRC() uint32 {
 }
 
 func (*EphemeralWelcomeMessagesNotModified) ImplementsEphemeralWelcomeMessages() {}
+
+type FeedFeedMessages interface {
+	tl.Object
+	ImplementsFeedFeedMessages()
+}
+
+// Posts of the chronological feed.
+type FeedFeedMessagesObj struct {
+	Settings        *FeedSettings
+	MaxPosition     *FeedPosition `tl:"flag:0"`
+	MinPosition     *FeedPosition `tl:"flag:1"`
+	ReadMaxPosition *FeedPosition `tl:"flag:2"`
+	Messages        []Message
+	Chats           []Chat
+	Users           []User
+}
+
+func (*FeedFeedMessagesObj) CRC() uint32 {
+	return 0xb5704d14
+}
+
+func (*FeedFeedMessagesObj) FlagIndex() int {
+	return 0
+}
+
+func (*FeedFeedMessagesObj) ImplementsFeedFeedMessages() {}
+
+// The posts of the chronological feed haven't changed.
+type FeedFeedMessagesNotModified struct {
+	Settings *FeedSettings
+}
+
+func (*FeedFeedMessagesNotModified) CRC() uint32 {
+	return 0xc7a196e2
+}
+
+func (*FeedFeedMessagesNotModified) ImplementsFeedFeedMessages() {}
+
+type FeedInterestCategories interface {
+	tl.Object
+	ImplementsFeedInterestCategories()
+}
+
+// Interest categories available for the recommended feed
+type FeedInterestCategoriesObj struct {
+	Categories []*FeedInterestCategory
+	Selected   []int32
+}
+
+func (*FeedInterestCategoriesObj) CRC() uint32 {
+	return 0xecb62fa0
+}
+
+func (*FeedInterestCategoriesObj) ImplementsFeedInterestCategories() {}
+
+// The list of interest categories hasn't changed.
+type FeedInterestCategoriesNotModified struct{}
+
+func (*FeedInterestCategoriesNotModified) CRC() uint32 {
+	return 0x79cf2195
+}
+
+func (*FeedInterestCategoriesNotModified) ImplementsFeedInterestCategories() {}
 
 type HelpAppConfig interface {
 	tl.Object
@@ -16678,6 +17059,8 @@ type MessagesChatInviteJoinResult interface {
 	tl.Object
 	ImplementsMessagesChatInviteJoinResult()
 }
+
+// The user successfully joined the chat.
 type MessagesChatInviteJoinResultOk struct {
 	Updates Updates
 }
@@ -16688,6 +17071,7 @@ func (*MessagesChatInviteJoinResultOk) CRC() uint32 {
 
 func (*MessagesChatInviteJoinResultOk) ImplementsMessagesChatInviteJoinResult() {}
 
+// To join the group, the user must first interact with the Mini App of its guard bot.
 type MessagesChatInviteJoinResultWebView struct {
 	BotID   int64
 	QueryID int64
@@ -16735,10 +17119,10 @@ type MessagesDhConfig interface {
 
 // New set of Diffie-Hellman parameters.
 type MessagesDhConfigObj struct {
-	G       int32  // The primitive root, see Wikipedia
-	P       []byte // The prime, see Wikipedia
-	Version int32  // The version of these parameters, passed to messages.getDhConfig to avoid refetching them if they haven't changed.
-	Random  []byte // Random sequence of bytes of the length requested in messages.getDhConfig.`random_length`.
+	G       int32
+	P       []byte
+	Version int32
+	Random  []byte
 }
 
 func (*MessagesDhConfigObj) CRC() uint32 {
@@ -17316,16 +17700,17 @@ type MessagesSponsoredMessages interface {
 
 // A set of sponsored messages associated to a channel
 type MessagesSponsoredMessagesObj struct {
-	PostsBetween int32               `tl:"flag:0"` // If set, specifies the minimum number of messages between shown sponsored messages; otherwise, only one sponsored message must be shown after all ordinary messages.
-	StartDelay   int32               `tl:"flag:1"` // For sponsored messages to show on channel videos, the number of seconds to wait before showing the first ad.
-	BetweenDelay int32               `tl:"flag:2"` // For sponsored messages to show on channel videos, the number of seconds to wait after the previous ad is hidden, before showing the next ad.
-	Messages     []*SponsoredMessage // Sponsored messages
-	Chats        []Chat              // Chats mentioned in the sponsored messages
-	Users        []User              // Users mentioned in the sponsored messages
+	PostsBetween    int32 `tl:"flag:0"`
+	StartDelay      int32 `tl:"flag:1"`
+	BetweenDelay    int32 `tl:"flag:2"`
+	FirstAfterPosts int32 `tl:"flag:3"`
+	Messages        []*SponsoredMessage
+	Chats           []Chat
+	Users           []User
 }
 
 func (*MessagesSponsoredMessagesObj) CRC() uint32 {
-	return 0xffda656d
+	return 0x9aa4ce9f
 }
 
 func (*MessagesSponsoredMessagesObj) FlagIndex() int {
@@ -17426,6 +17811,8 @@ type MessagesWidgetPublicData interface {
 	tl.Object
 	ImplementsMessagesWidgetPublicData()
 }
+
+// New public data of a widget.
 type MessagesWidgetPublicDataObj struct {
 	Hash   int64
 	Data   string
@@ -17438,6 +17825,7 @@ func (*MessagesWidgetPublicDataObj) CRC() uint32 {
 
 func (*MessagesWidgetPublicDataObj) ImplementsMessagesWidgetPublicData() {}
 
+// The public data of the widget has not changed.
 type MessagesWidgetPublicDataNotModified struct {
 	Period int32
 }
@@ -17527,22 +17915,22 @@ type PaymentsPaymentForm interface {
 
 // Payment form
 type PaymentsPaymentFormObj struct {
-	CanSaveCredentials bool                           `tl:"flag:2,encoded_in_bitflags"` // Whether the user can choose to save credentials.
-	PasswordMissing    bool                           `tl:"flag:3,encoded_in_bitflags"` // Indicates that the user can save payment credentials, but only after setting up a 2FA password (currently the account doesn't have a 2FA password)
-	FormID             int64                          // Form ID
-	BotID              int64                          // Bot ID
-	Title              string                         // Form title
-	Description        string                         // Description
-	Photo              WebDocument                    `tl:"flag:5"` // Product photo
-	Invoice            *Invoice                       // Invoice
-	ProviderID         int64                          // Payment provider ID.
-	URL                string                         // Payment form URL
-	NativeProvider     string                         `tl:"flag:4"` // Payment provider name. One of the following: - `stripe`
-	NativeParams       *DataJson                      `tl:"flag:4"` // Contains information about the payment provider, if available, to support it natively without the need for opening the URL. A JSON object that can contain the following fields: - `apple_pay_merchant_id`: Apple Pay merchant ID - `google_pay_public_key`: Google Pay public key - `need_country`: True, if the user country must be provided, - `need_zip`: True, if the user ZIP/postal code must be provided, - `need_cardholder_name`: True, if the cardholder name must be provided
-	AdditionalMethods  []*PaymentFormMethod           `tl:"flag:6"` // Additional payment methods
-	SavedInfo          *PaymentRequestedInfo          `tl:"flag:0"` // Saved server-side order information
-	SavedCredentials   []*PaymentSavedCredentialsCard `tl:"flag:1"` // Contains information about saved card credentials
-	Users              []User                         // Users
+	CanSaveCredentials bool `tl:"flag:2,encoded_in_bitflags"`
+	PasswordMissing    bool `tl:"flag:3,encoded_in_bitflags"`
+	FormID             int64
+	BotID              int64
+	Title              string
+	Description        string
+	Photo              WebDocument `tl:"flag:5"`
+	Invoice            *Invoice
+	ProviderID         int64
+	URL                string
+	NativeProvider     string                         `tl:"flag:4"`
+	NativeParams       *DataJson                      `tl:"flag:4"`
+	AdditionalMethods  []*PaymentFormMethod           `tl:"flag:6"`
+	SavedInfo          *PaymentRequestedInfo          `tl:"flag:0"`
+	SavedCredentials   []*PaymentSavedCredentialsCard `tl:"flag:1"`
+	Users              []User
 }
 
 func (*PaymentsPaymentFormObj) CRC() uint32 {
@@ -17728,6 +18116,8 @@ type PaymentsStarGiftOnchainSalePayload interface {
 	tl.Object
 	ImplementsPaymentsStarGiftOnchainSalePayload()
 }
+
+// The messages to send from the wallet for an on-chain sale at a fixed price
 type PaymentsStarGiftOnchainFixedSalePayload struct {
 	SaleAddress     string
 	Messages        []*PaymentsStarGiftOnchainOfferTxMessage
@@ -17744,6 +18134,7 @@ func (*PaymentsStarGiftOnchainFixedSalePayload) FlagIndex() int {
 
 func (*PaymentsStarGiftOnchainFixedSalePayload) ImplementsPaymentsStarGiftOnchainSalePayload() {}
 
+// A single message to send from the wallet for an on-chain sale on Fragment, or to pay with Grams for a gift sold for Stars
 type PaymentsStarGiftOnchainSalePayloadObj struct {
 	GaslessAvailable bool `tl:"flag:0,encoded_in_bitflags"`
 	NftAddress       string

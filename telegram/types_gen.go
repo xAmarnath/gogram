@@ -210,6 +210,34 @@ func (*AccountSentEmailCode) CRC() uint32 {
 	return 0x811f854f
 }
 
+type AccountSimBindChallenge struct {
+	Token   string
+	Expires int32
+	Numbers []string
+}
+
+func (*AccountSimBindChallenge) CRC() uint32 {
+	return 0x7a0a14f5
+}
+
+// State of the SIM binding of the current account and session, see SIM binding state for more info.
+type AccountSimBindState struct {
+	Bound      bool  `tl:"flag:0,encoded_in_bitflags"`
+	Primary    bool  `tl:"flag:1,encoded_in_bitflags"`
+	Weak       bool  `tl:"flag:2,encoded_in_bitflags"`
+	Required   bool  `tl:"flag:4,encoded_in_bitflags"`
+	Restricted bool  `tl:"flag:5,encoded_in_bitflags"`
+	UntilDate  int32 `tl:"flag:3"`
+}
+
+func (*AccountSimBindState) CRC() uint32 {
+	return 0xea80490
+}
+
+func (*AccountSimBindState) FlagIndex() int {
+	return 0
+}
+
 // Takeout info
 type AccountTakeout struct {
 	ID int64
@@ -336,6 +364,7 @@ func (*AuthExportedAuthorization) CRC() uint32 {
 	return 0xb434e2b8
 }
 
+// Parameters of a Firebase Phone Number Verification request
 type AuthFirebasePnvIntent struct {
 	Nonce                    string
 	DigitalCredentialPayload string
@@ -384,6 +413,7 @@ type Authorization struct {
 	EncryptedRequestsDisabled bool `tl:"flag:3,encoded_in_bitflags"`
 	CallRequestsDisabled      bool `tl:"flag:4,encoded_in_bitflags"`
 	Unconfirmed               bool `tl:"flag:5,encoded_in_bitflags"`
+	SimBindPrimary            bool `tl:"flag:6,encoded_in_bitflags"`
 	Hash                      int64
 	DeviceModel               string
 	Platform                  string
@@ -623,6 +653,24 @@ type BotPreviewMedia struct {
 
 func (*BotPreviewMedia) CRC() uint32 {
 	return 0x23e91ba3
+}
+
+// A widget that must be shown instead of the profile page of a bot
+type BotProfileWidget struct {
+	CanQuery        bool `tl:"flag:0,encoded_in_bitflags"`
+	BackgroundQuery bool `tl:"flag:1,encoded_in_bitflags"`
+	Payload         []byte
+	PublicData      string `tl:"flag:2"`
+	PublicDataHash  int64  `tl:"flag:2"`
+	ChatData        string `tl:"flag:3"`
+}
+
+func (*BotProfileWidget) CRC() uint32 {
+	return 0x7c1a8022
+}
+
+func (*BotProfileWidget) FlagIndex() int {
+	return 0
 }
 
 // Describes a bot verification icon.
@@ -1134,6 +1182,7 @@ func (*CodeSettings) FlagIndex() int {
 	return 0
 }
 
+// Chats of a community owned or joined by a specific member.
 type CommunitiesParticipantJoinedChats struct {
 	CreatorChatIds []int64
 	JoinedChatIds  []int64
@@ -1145,6 +1194,7 @@ func (*CommunitiesParticipantJoinedChats) CRC() uint32 {
 	return 0x8d78512a
 }
 
+// Pending requests to add chats to a community.
 type CommunitiesPeerLinkRequests struct {
 	TotalCount int32
 	Requests   []*CommunityPeerRequest
@@ -1161,6 +1211,7 @@ func (*CommunitiesPeerLinkRequests) FlagIndex() int {
 	return 0
 }
 
+// A chat that is part of a community.
 type CommunityPeer struct {
 	CanViewHistory bool `tl:"flag:2,encoded_in_bitflags"`
 	Visible        bool `tl:"flag:0"`
@@ -1175,6 +1226,7 @@ func (*CommunityPeer) FlagIndex() int {
 	return 0
 }
 
+// A pending request to add a chat to a community.
 type CommunityPeerRequest struct {
 	Visible     bool `tl:"flag:0,encoded_in_bitflags"`
 	Peer        Peer
@@ -1363,6 +1415,7 @@ func (*ContactsResolvedPeer) CRC() uint32 {
 	return 0x7f077ad9
 }
 
+// The exchange rate of a currency.
 type CurrencyRate struct {
 	Currency string
 	Rate     float64
@@ -1469,6 +1522,7 @@ func (*EmojiURL) CRC() uint32 {
 	return 0xa575739d
 }
 
+// An ephemeral message, or the template of a welcome message.
 type EphemeralMessage struct {
 	Out             bool `tl:"flag:0,encoded_in_bitflags"`
 	WelcomeTemplate bool `tl:"flag:5,encoded_in_bitflags"`
@@ -1543,6 +1597,7 @@ func (*ExportedMessageLink) CRC() uint32 {
 	return 0x5dab1af4
 }
 
+// A free message link, that lets the users who open it write to us without paying for messages.
 type ExportedNoPaidMessagesToken struct {
 	Token   string
 	URL     string
@@ -1579,6 +1634,104 @@ func (*FactCheck) CRC() uint32 {
 }
 
 func (*FactCheck) FlagIndex() int {
+	return 0
+}
+
+// A batch of items of the recommended feed.
+type FeedForYouFeed struct {
+	Items            []FeedItem
+	Chats            []Chat
+	Users            []User
+	RecommendationID int64 `tl:"flag:0"`
+}
+
+func (*FeedForYouFeed) CRC() uint32 {
+	return 0xbea16ebd
+}
+
+func (*FeedForYouFeed) FlagIndex() int {
+	return 0
+}
+
+// A channel hidden from the recommended feed
+type FeedHiddenChannel struct {
+	Peer     Peer
+	HiddenAt int32
+}
+
+func (*FeedHiddenChannel) CRC() uint32 {
+	return 0xb1e5b0c4
+}
+
+// List of channels hidden from the recommended feed
+type FeedHiddenChannels struct {
+	Count      int32
+	Items      []*FeedHiddenChannel
+	Chats      []Chat
+	Users      []User
+	NextOffset string
+}
+
+func (*FeedHiddenChannels) CRC() uint32 {
+	return 0xa5c48fa
+}
+
+// An interest category of the recommended feed
+type FeedInterestCategory struct {
+	ID              int32
+	Title           string
+	Emoji           string `tl:"flag:0"`
+	EmojiDocumentID int64  `tl:"flag:1"`
+}
+
+func (*FeedInterestCategory) CRC() uint32 {
+	return 0x6c4666e3
+}
+
+func (*FeedInterestCategory) FlagIndex() int {
+	return 0
+}
+
+// Position of a post in the chronological feed.
+type FeedPosition struct {
+	Date int32
+	Peer Peer
+	ID   int32
+}
+
+func (*FeedPosition) CRC() uint32 {
+	return 0x5059dc73
+}
+
+// Feed settings.
+type FeedSettings struct {
+	ExcludeArchive            bool `tl:"flag:0,encoded_in_bitflags"`
+	OpenAdded                 bool `tl:"flag:1,encoded_in_bitflags"`
+	ExpandedView              bool `tl:"flag:4,encoded_in_bitflags"`
+	FilterIds                 []int32
+	ForYouTranslateToLang     string   `tl:"flag:2"`
+	ForYouDoNotTranslateLangs []string `tl:"flag:3"`
+}
+
+func (*FeedSettings) CRC() uint32 {
+	return 0x721251fe
+}
+
+func (*FeedSettings) FlagIndex() int {
+	return 0
+}
+
+// Changes the channels included in the chronological feed
+type FeedSourcesSettings struct {
+	ExcludeArchive bool    `tl:"flag:0,encoded_in_bitflags"`
+	FilterIds      []int32 `tl:"flag:1"`
+}
+
+func (*FeedSourcesSettings) CRC() uint32 {
+	return 0x13e71cbc
+}
+
+func (*FeedSourcesSettings) FlagIndex() int {
 	return 0
 }
 
@@ -1964,6 +2117,7 @@ func (*InlineBotWebView) CRC() uint32 {
 	return 0xb57295d5
 }
 
+// AI style automatically applied to messages sent to a chat
 type InputAiComposeStyle struct {
 	Emojify   bool               `tl:"flag:2,encoded_in_bitflags"`
 	Proofread bool               `tl:"flag:3,encoded_in_bitflags"`
@@ -2114,6 +2268,29 @@ func (*InputEncryptedChat) CRC() uint32 {
 	return 0xf141b5e1
 }
 
+// An action of the user on a channel post
+type InputFeedEvent struct {
+	Peer               InputPeer
+	MsgID              int32
+	Action             string
+	Surface            string
+	RecommendationID   int64  `tl:"flag:0"`
+	RecommendationRank int32  `tl:"flag:1"`
+	RecommendationRole string `tl:"flag:2"`
+	Kind               string `tl:"flag:3"`
+	DurationMs         int32  `tl:"flag:4"`
+	EventTime          int32  `tl:"flag:5"`
+	RandomID           int64  `tl:"flag:6"`
+}
+
+func (*InputFeedEvent) CRC() uint32 {
+	return 0x6f89170e
+}
+
+func (*InputFeedEvent) FlagIndex() int {
+	return 4
+}
+
 // Peer in a folder
 type InputFolderPeer struct {
 	Peer     InputPeer
@@ -2132,10 +2309,19 @@ type InputMessageReadMetric struct {
 	ActiveTimeInViewMs            int32
 	HeightToViewportRatioPermille int32
 	SeenRangeRatioPermille        int32
+	RecommendationID              int64  `tl:"flag:0"`
+	RecommendationRank            int32  `tl:"flag:1"`
+	RecommendationRole            string `tl:"flag:2"`
+	Surface                       string `tl:"flag:3"`
+	EventTime                     int32  `tl:"flag:4"`
 }
 
 func (*InputMessageReadMetric) CRC() uint32 {
-	return 0x402b4495
+	return 0xea8fc40d
+}
+
+func (*InputMessageReadMetric) FlagIndex() int {
+	return 6
 }
 
 // Public-key passkey credential used both for registration and for login, see creating a passkey and logging in with a passkey for the full flows.
@@ -2215,6 +2401,70 @@ func (*InputSecureValue) FlagIndex() int {
 	return 0
 }
 
+// A SIM binding diagnostic event, containing a snapshot of the local state when it was generated, see recording events for more info.
+type InputSimBindDiagnosticEvent struct {
+	SimPresent               bool `tl:"flag:11,encoded_in_bitflags"`
+	SimChanged               bool `tl:"flag:12,encoded_in_bitflags"`
+	EventID                  string
+	CorrelationID            string `tl:"flag:14"`
+	Trigger                  string
+	Network                  string
+	ClientDate               int32
+	Subscriptions            []*InputSimBindDiagnosticSubscription `tl:"flag:0"`
+	ActiveSubscriptionCount  int32                                 `tl:"flag:1"`
+	BackgroundSeconds        int32                                 `tl:"flag:2"`
+	CheckDurationMs          int32                                 `tl:"flag:3"`
+	Reason                   string                                `tl:"flag:4"`
+	UiEvent                  string                                `tl:"flag:5"`
+	LocalBoundSubscriptionID int32                                 `tl:"flag:6"`
+	CodeEntry                string                                `tl:"flag:7"`
+	RetrieverResult          string                                `tl:"flag:8"`
+	RetrieverError           string                                `tl:"flag:15"`
+	CachedStateAgeSeconds    int32                                 `tl:"flag:9"`
+	LastServerOutcome        string                                `tl:"flag:10"`
+	Sim                      *InputSimInfo                         `tl:"flag:13"`
+}
+
+func (*InputSimBindDiagnosticEvent) CRC() uint32 {
+	return 0xca57b6f6
+}
+
+func (*InputSimBindDiagnosticEvent) FlagIndex() int {
+	return 0
+}
+
+// Information about a SIM card that is ready for use on the device, see recording events for more info.
+type InputSimBindDiagnosticSubscription struct {
+	SubscriptionID int32
+	SlotIndex      int32  `tl:"flag:0"`
+	SimState       int32  `tl:"flag:1"`
+	HomeMccMnc     string `tl:"flag:2"`
+}
+
+func (*InputSimBindDiagnosticSubscription) CRC() uint32 {
+	return 0x24ece61c
+}
+
+func (*InputSimBindDiagnosticSubscription) FlagIndex() int {
+	return 0
+}
+
+// Information about the SIM card in use, see recording events for more info.
+type InputSimInfo struct {
+	Ambiguous      bool   `tl:"flag:1,encoded_in_bitflags"`
+	SubscriptionID int32  `tl:"flag:0"`
+	Carrier        string `tl:"flag:2"`
+	IosToken       string `tl:"flag:3"`
+}
+
+func (*InputSimInfo) CRC() uint32 {
+	return 0xaa73cfff
+}
+
+func (*InputSimInfo) FlagIndex() int {
+	return 0
+}
+
 // A single media in an album or grouped media sent with messages.sendMultiMedia.
 type InputSingleMedia struct {
 	Media    InputMedia
@@ -2280,6 +2530,7 @@ func (*InputThemeSettings) FlagIndex() int {
 	return 0
 }
 
+// A TON Connect session, opened while logging into a website using Telegram.
 type InputTonConnectOauthSession struct {
 	SessionID       int64
 	ChallengeAnswer []byte
@@ -2291,6 +2542,7 @@ func (*InputTonConnectOauthSession) CRC() uint32 {
 	return 0x629f66ce
 }
 
+// Sticker to place on the card of the current user's wallet.
 type InputWalletCardSticker struct {
 	Coordinates *MediaAreaCoordinates
 	NftAddress  string
@@ -2349,7 +2601,7 @@ func (*JsonObjectValue) CRC() uint32 {
 	return 0xc0de1bd9
 }
 
-// Bot keyboard button
+// Reply keyboard button, see reply keyboard buttons for more info.
 type KeyboardButton struct {
 	Style *KeyboardButtonStyle `tl:"flag:10"`
 	Text  string
@@ -2364,7 +2616,7 @@ func (*KeyboardButton) FlagIndex() int {
 	return 0
 }
 
-// Inline keyboard row
+// Row of a reply keyboard, see reply keyboard buttons for more info.
 type KeyboardButtonRow struct {
 	Buttons []*KeyboardButton
 }
@@ -2389,6 +2641,7 @@ func (*KeyboardButtonStyle) FlagIndex() int {
 	return 0
 }
 
+// Inline keyboard button, see inline keyboard buttons for more info.
 type KeyboardInlineButton struct {
 	Style *KeyboardButtonStyle `tl:"flag:10"`
 	Text  string
@@ -2403,6 +2656,7 @@ func (*KeyboardInlineButton) FlagIndex() int {
 	return 0
 }
 
+// Row of an inline keyboard, see inline keyboard buttons for more info.
 type KeyboardInlineButtonRow struct {
 	Buttons []*KeyboardInlineButton
 }
@@ -2725,6 +2979,7 @@ func (*MessagesBotResults) FlagIndex() int {
 	return 0
 }
 
+// Answer of a bot to a widget query.
 type MessagesBotWidgetQueryAnswer struct {
 	Result string `tl:"flag:0"`
 }
@@ -2792,6 +3047,7 @@ func (*MessagesComposedMessageWithAi) FlagIndex() int {
 	return 0
 }
 
+// Rich message generated or transformed by AI
 type MessagesComposedRichMessageWithAi struct {
 	Result *RichMessage
 }
@@ -3095,6 +3351,7 @@ func (*MessagesTranslateResult) CRC() uint32 {
 	return 0x33db32f8
 }
 
+// Translated rich messages
 type MessagesTranslatedRichMessage struct {
 	Result []*RichMessage
 }
@@ -3185,6 +3442,7 @@ func (*NearestDc) CRC() uint32 {
 	return 0x8e1a1775
 }
 
+// Info about the availability of an on-ramp provider in the current location of the user.
 type OnrampAvailability struct {
 	Allowed     bool `tl:"flag:0,encoded_in_bitflags"`
 	BuyAllowed  bool `tl:"flag:1,encoded_in_bitflags"`
@@ -3201,6 +3459,7 @@ func (*OnrampAvailability) FlagIndex() int {
 	return 0
 }
 
+// Purchase limits of an on-ramp provider.
 type OnrampLimits struct {
 	BaseCurrency    string
 	BaseMinAmount   string
@@ -3214,6 +3473,7 @@ func (*OnrampLimits) CRC() uint32 {
 	return 0x7be2677e
 }
 
+// Availability of a payment method of an on-ramp provider.
 type OnrampMethodAvailability struct {
 	Available     bool `tl:"flag:0,encoded_in_bitflags"`
 	PaymentMethod string
@@ -3227,6 +3487,7 @@ func (*OnrampMethodAvailability) FlagIndex() int {
 	return 0
 }
 
+// Info about an on-ramp provider.
 type OnrampProviderInfo struct {
 	SupportsBaseCurrencies bool `tl:"flag:0,encoded_in_bitflags"`
 	SupportsLimits         bool `tl:"flag:1,encoded_in_bitflags"`
@@ -3244,6 +3505,7 @@ func (*OnrampProviderInfo) FlagIndex() int {
 	return 0
 }
 
+// A quote for the purchase of cryptocurrency through an on-ramp provider.
 type OnrampQuote struct {
 	BaseCurrency     string
 	BaseAmount       string
@@ -3262,6 +3524,7 @@ func (*OnrampQuote) CRC() uint32 {
 	return 0x7a8011e9
 }
 
+// A purchase session of an on-ramp provider.
 type OnrampSession struct {
 	Provider    string
 	SessionID   string
@@ -3302,6 +3565,7 @@ func (*Page) FlagIndex() int {
 	return 0
 }
 
+// Button within a row of buttons
 type PageButton struct {
 	Text  RichText
 	Type  InlineButtonType
@@ -3479,6 +3743,7 @@ func (*PaymentsConnectedStarRefBots) CRC() uint32 {
 	return 0x98d5ea1d
 }
 
+// Currency exchange rates.
 type PaymentsCurrencyRates struct {
 	Rates []*CurrencyRate
 }
@@ -3573,6 +3838,7 @@ func (*PaymentsStarGiftAuctionState) CRC() uint32 {
 	return 0x6b39f4ec
 }
 
+// Contains the message to send from the wallet to deposit a collectible gift to a Telegram profile.
 type PaymentsStarGiftDepositPayload struct {
 	NftAddress string
 	Payload    []byte
@@ -3583,6 +3849,7 @@ func (*PaymentsStarGiftDepositPayload) CRC() uint32 {
 	return 0x725bb4eb
 }
 
+// The message to send from the wallet to send, accept or withdraw an on-chain purchase offer
 type PaymentsStarGiftOnchainOfferTx struct {
 	OfferID            int64
 	OfferAddress       string
@@ -3603,6 +3870,7 @@ func (*PaymentsStarGiftOnchainOfferTx) FlagIndex() int {
 	return 0
 }
 
+// Initial state of a smart contract that must be deployed by a payments.starGiftOnchainOfferTxMessage
 type PaymentsStarGiftOnchainOfferTxInitState struct {
 	Code []byte
 	Data []byte
@@ -3612,6 +3880,7 @@ func (*PaymentsStarGiftOnchainOfferTxInitState) CRC() uint32 {
 	return 0x8d6e475
 }
 
+// An internal message to send from the wallet
 type PaymentsStarGiftOnchainOfferTxMessage struct {
 	Destination string
 	Value       int64
@@ -3824,6 +4093,7 @@ type PeerSettings struct {
 	RequestChatBroadcast   bool   `tl:"flag:10,encoded_in_bitflags"`
 	BusinessBotPaused      bool   `tl:"flag:11,encoded_in_bitflags"`
 	BusinessBotCanReply    bool   `tl:"flag:12,encoded_in_bitflags"`
+	Spam                   bool   `tl:"flag:21,encoded_in_bitflags"`
 	GeoDistance            int32  `tl:"flag:6"`
 	RequestChatTitle       string `tl:"flag:9"`
 	RequestChatDate        int32  `tl:"flag:9"`
@@ -4255,6 +4525,7 @@ func (*RestrictionReason) CRC() uint32 {
 	return 0xd072acb4
 }
 
+// Style of a button of a rich message.
 type RichButtonStyle struct {
 	BgPrimary bool `tl:"flag:0,encoded_in_bitflags"`
 	BgDanger  bool `tl:"flag:1,encoded_in_bitflags"`
@@ -4270,6 +4541,7 @@ func (*RichButtonStyle) FlagIndex() int {
 	return 0
 }
 
+// Content of a rich message
 type RichMessage struct {
 	Rtl       bool `tl:"flag:0,encoded_in_bitflags"`
 	Part      bool `tl:"flag:1,encoded_in_bitflags"`
@@ -4466,6 +4738,7 @@ func (*SendAsPeer) FlagIndex() int {
 	return 0
 }
 
+// An available backdrop of share themes.
 type ShareThemeBackdropOption struct {
 	BackdropID   int32
 	Name         string
@@ -5395,6 +5668,7 @@ func (*TodoList) FlagIndex() int {
 	return 0
 }
 
+// The manifest of a TON Connect dApp.
 type TonConnectManifest struct {
 	URL  string
 	Name string
@@ -5409,6 +5683,7 @@ func (*TonConnectManifest) FlagIndex() int {
 	return 0
 }
 
+// The ID to use for the next event of a TON Connect session.
 type TonConnectNextEventID struct {
 	EventID int64
 }
@@ -5417,6 +5692,7 @@ func (*TonConnectNextEventID) CRC() uint32 {
 	return 0x582464e3
 }
 
+// A pending TON Connect request.
 type TonConnectRequest struct {
 	SessionID int64
 	MsgID     int32
@@ -5434,6 +5710,7 @@ func (*TonConnectRequest) FlagIndex() int {
 	return 0
 }
 
+// A TON Connect session between a dApp and the wallet.
 type TonConnectSession struct {
 	Pending       bool `tl:"flag:0,encoded_in_bitflags"`
 	Closing       bool `tl:"flag:1,encoded_in_bitflags"`
@@ -5455,6 +5732,7 @@ func (*TonConnectSession) FlagIndex() int {
 	return 0
 }
 
+// Response of the TON Center API.
 type ToncenterAPIResponse struct {
 	Response *DataJson
 }
@@ -5463,6 +5741,7 @@ func (*ToncenterAPIResponse) CRC() uint32 {
 	return 0xac8dfe19
 }
 
+// URL of the TON Center streaming API.
 type ToncenterStreamingURL struct {
 	URL     string
 	Expires int32
@@ -5493,6 +5772,7 @@ func (*TopPeerCategoryPeers) CRC() uint32 {
 	return 0xfb834291
 }
 
+// A model used to transcribe audio on the device.
 type TranscriptionModel struct {
 	Document  Document
 	Languages []string
@@ -5591,10 +5871,11 @@ type UserFull struct {
 	BotManagerID             int64                    `tl:"flag2:25"`
 	WalletCard               *WalletCard              `tl:"flag2:19"`
 	ShareTheme               ShareTheme               `tl:"flag2:27"`
+	BotProfileWidget         *BotProfileWidget        `tl:"flag2:28"`
 }
 
 func (*UserFull) CRC() uint32 {
-	return 0xb90c2afd
+	return 0x12c774ad
 }
 
 func (*UserFull) FlagIndex() int {
@@ -5605,6 +5886,7 @@ func (*UserFull) FlagIndex2() int {
 	return 13
 }
 
+// Info about the wallet of a user, shared with a bot by a widget.
 type UserWallet struct {
 	Address   string
 	Balance   int64
@@ -5648,6 +5930,16 @@ func (*UsersUserFull) CRC() uint32 {
 	return 0x3b6d152e
 }
 
+// A model used to recover lost audio packets in calls.
+type VoipModel struct {
+	Document Document
+	Version  int32
+}
+
+func (*VoipModel) CRC() uint32 {
+	return 0x1736aece
+}
+
 // Wallpaper rendering information.
 type WallPaperSettings struct {
 	Blur                  bool   `tl:"flag:1,encoded_in_bitflags"`
@@ -5669,6 +5961,7 @@ func (*WallPaperSettings) FlagIndex() int {
 	return 0
 }
 
+// Card of a user's wallet, shown on their profile page
 type WalletCard struct {
 	Stickers  []*WalletCardSticker `tl:"flag:0"`
 	BgNftItem *WalletNftItem       `tl:"flag:1"`
@@ -5684,6 +5977,7 @@ func (*WalletCard) FlagIndex() int {
 	return 0
 }
 
+// Sticker placed on a wallet card.
 type WalletCardSticker struct {
 	Coordinates *MediaAreaCoordinates
 	Nft         *WalletNftItem
@@ -5693,6 +5987,7 @@ func (*WalletCardSticker) CRC() uint32 {
 	return 0xf3010cba
 }
 
+// Encrypted part of the secret phrase of the wallet
 type WalletEncryptedSecretPhrasePart struct {
 	Data []byte
 }
@@ -5701,6 +5996,7 @@ func (*WalletEncryptedSecretPhrasePart) CRC() uint32 {
 	return 0x18e82537
 }
 
+// Info about the balance of the user in the @walt bot
 type WalletExistingBalance struct {
 	HasBalance bool `tl:"flag:0,encoded_in_bitflags"`
 	URL        string
@@ -5714,6 +6010,7 @@ func (*WalletExistingBalance) FlagIndex() int {
 	return 0
 }
 
+// Datacenter that will hold a part of the secret phrase backup.
 type WalletHolderDc struct {
 	Dc        int32
 	PublicKey []byte
@@ -5723,6 +6020,7 @@ func (*WalletHolderDc) CRC() uint32 {
 	return 0xf9d612ef
 }
 
+// Attribute of an NFT.
 type WalletNftAttribute struct {
 	TraitType string
 	Value     string
@@ -5732,6 +6030,7 @@ func (*WalletNftAttribute) CRC() uint32 {
 	return 0x4c1ef10e
 }
 
+// An NFT on the TON blockchain
 type WalletNftItem struct {
 	CollectionAddress string `tl:"flag:0"`
 	Address           string
@@ -5756,6 +6055,7 @@ func (*WalletNftItem) FlagIndex() int {
 	return 0
 }
 
+// List of NFTs.
 type WalletNftItems struct {
 	Items      []*WalletNftItem
 	NextOffset string `tl:"flag:0"`
@@ -5769,6 +6069,7 @@ func (*WalletNftItems) FlagIndex() int {
 	return 0
 }
 
+// Challenge used to prove the ownership of a wallet
 type WalletProofChallenge struct {
 	Payload string
 	Expires int32
@@ -5779,6 +6080,7 @@ func (*WalletProofChallenge) CRC() uint32 {
 	return 0x99e41707
 }
 
+// Info needed to fetch the parts of the secret phrase of the wallet
 type WalletSecretPhraseParts struct {
 	Token string
 	Dcs   []int32
@@ -5788,6 +6090,7 @@ func (*WalletSecretPhraseParts) CRC() uint32 {
 	return 0xe6d0ef01
 }
 
+// A TON Connect challenge, used to prove ownership of the session key.
 type WalletTonConnectChallenge struct {
 	Challenge []byte
 	EventID   int64
@@ -5797,6 +6100,7 @@ func (*WalletTonConnectChallenge) CRC() uint32 {
 	return 0x4bc89693
 }
 
+// Pending TON Connect requests of a session.
 type WalletTonConnectPending struct {
 	Session  *TonConnectSession
 	Requests []*TonConnectRequest
@@ -5806,6 +6110,7 @@ func (*WalletTonConnectPending) CRC() uint32 {
 	return 0x85c0f124
 }
 
+// A list of TON Connect sessions.
 type WalletTonConnectSessions struct {
 	Sessions []*TonConnectSession
 }
@@ -5814,6 +6119,7 @@ func (*WalletTonConnectSessions) CRC() uint32 {
 	return 0xe1f6896
 }
 
+// Transaction history of the wallet.
 type WalletTransactions struct {
 	Balance      int64
 	Transactions []*WalletTransaction
@@ -5830,6 +6136,7 @@ func (*WalletTransactions) FlagIndex() int {
 	return 0
 }
 
+// Addresses of the wallets of one or more users.
 type WalletUserAddresses struct {
 	Addresses []*WalletUserAddress
 	Users     []User
@@ -5839,6 +6146,7 @@ func (*WalletUserAddresses) CRC() uint32 {
 	return 0x928e7b55
 }
 
+// Proof of ownership of a wallet
 type WalletOwnershipProof struct {
 	Timestamp int32
 	Signature []byte
@@ -5848,6 +6156,37 @@ func (*WalletOwnershipProof) CRC() uint32 {
 	return 0x60bccb0d
 }
 
+// Info about the staked Grams of the current user.
+type WalletStakingInfo struct {
+	Halted         bool `tl:"flag:0,encoded_in_bitflags"`
+	DepositsClosed bool `tl:"flag:1,encoded_in_bitflags"`
+	Apr            float64
+	Staked         int64
+	Available      int64
+	PendingTon     int64
+	RoundClosesAt  int32
+}
+
+func (*WalletStakingInfo) CRC() uint32 {
+	return 0x77f36bf3
+}
+
+func (*WalletStakingInfo) FlagIndex() int {
+	return 0
+}
+
+// Staking transaction, to be signed and sent by the client
+type WalletStakingPrepared struct {
+	Destination string
+	Value       int64
+	Body        []byte
+}
+
+func (*WalletStakingPrepared) CRC() uint32 {
+	return 0x3ea23faf
+}
+
+// A transaction of the wallet of the current user.
 type WalletTransaction struct {
 	Incoming         bool `tl:"flag:0,encoded_in_bitflags"`
 	Gasless          bool `tl:"flag:1,encoded_in_bitflags"`
@@ -5873,6 +6212,7 @@ func (*WalletTransaction) FlagIndex() int {
 	return 0
 }
 
+// TON address of the wallet of a user.
 type WalletUserAddress struct {
 	UserID    int64 `tl:"flag:0"`
 	Address   string
@@ -5904,6 +6244,7 @@ func (*WebAuthorization) CRC() uint32 {
 	return 0xa6f8f452
 }
 
+// A website that is always opened in the external or in-app browser
 type WebDomainException struct {
 	Domain  string
 	URL     string
