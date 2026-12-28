@@ -975,6 +975,7 @@ func (c *Client) uploadSequential(file io.Reader, size int64, fileName string, o
 	}
 
 	currentPart := make([]byte, partSize)
+	nextPart := make([]byte, partSize)
 	readBytes, err := io.ReadFull(file, currentPart)
 	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
 		return nil, err
@@ -998,7 +999,7 @@ func (c *Client) uploadSequential(file io.Reader, size int64, fileName string, o
 			return nil, err
 		}
 
-		nextPart := make([]byte, partSize)
+		nextPart = nextPart[:partSize]
 		readBytes, err := io.ReadFull(file, nextPart)
 		if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
 			return nil, err
@@ -1073,7 +1074,7 @@ func (c *Client) uploadSequential(file io.Reader, size int64, fileName string, o
 		}
 
 		doneBytes.Add(int64(len(currentPart)))
-		currentPart = nextPart
+		currentPart, nextPart = nextPart, currentPart[:partSize]
 		if isLast {
 			break
 		}

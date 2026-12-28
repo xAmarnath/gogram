@@ -8,39 +8,6 @@ import (
 	"time"
 )
 
-func (c *Client) StartGroupCallMedia(peer any, rtmp ...bool) (PhoneCall, error) {
-	peerDialog, err := c.ResolvePeer(peer)
-	if err != nil {
-		return nil, err
-	}
-
-	var useRtmp bool
-	if len(rtmp) > 0 {
-		useRtmp = rtmp[0]
-	}
-	// Start the group call
-	updates, e := c.PhoneCreateGroupCall(&PhoneCreateGroupCallParams{
-		Peer:       peerDialog,
-		RandomID:   int32(GenRandInt()),
-		RtmpStream: useRtmp,
-	})
-	if e != nil {
-		return nil, e
-	}
-
-	switch updates.(type) {
-	case *UpdatesObj:
-		for _, update := range updates.(*UpdatesObj).Updates {
-			switch update := update.(type) {
-			case *UpdatePhoneCall:
-				return update.PhoneCall, nil
-			}
-		}
-	}
-
-	return nil, fmt.Errorf("failed to start group call media")
-}
-
 func (c *Client) GetGroupCall(chatId any) (*InputGroupCall, error) {
 	resolvedPeer, err := c.ResolvePeer(chatId)
 	if err != nil {
@@ -220,8 +187,8 @@ func (c *Client) StartGroupCall(peer any, opts ...*StartGroupCallOptions) (Input
 func extractGroupCall(upd Updates) InputGroupCall {
 	scan := func(updates []Update) InputGroupCall {
 		for _, u := range updates {
-			if g, ok := u.(*UpdateGroupCall); ok {
-				if call, ok := g.Call.(*GroupCallObj); ok {
+			if g, ok := u.(*UpdateGroupCall); ok && g != nil {
+				if call, ok := g.Call.(*GroupCallObj); ok && call != nil {
 					return &InputGroupCallObj{ID: call.ID, AccessHash: call.AccessHash}
 				}
 			}
@@ -230,9 +197,11 @@ func extractGroupCall(upd Updates) InputGroupCall {
 	}
 	switch v := upd.(type) {
 	case *UpdatesObj:
-		return scan(v.Updates)
+		if v != nil { return scan(v.Updates) }
+	case *UpdatesCombined:
+		if v != nil { return scan(v.Updates) }
 	case *UpdateShort:
-		return scan([]Update{v.Update})
+		if v != nil { return scan([]Update{v.Update}) }
 	}
 	return nil
 }

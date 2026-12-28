@@ -48,6 +48,8 @@ func ParseMP4(filename string) (*MP4Info, error) {
 		if err := parseMvhd(f, mvhdBox, info); err != nil {
 			return nil, fmt.Errorf("failed to parse mvhd: %w", err)
 		}
+	} else if !errors.Is(err, errBoxNotFound) {
+		return nil, err
 	}
 
 	trakBox, err := findBoxInBox(f, moovBox, "trak")
@@ -57,7 +59,11 @@ func ParseMP4(filename string) (*MP4Info, error) {
 			if err := parseTkhd(f, tkhdBox, info); err != nil {
 				return nil, fmt.Errorf("failed to parse tkhd: %w", err)
 			}
+		} else if !errors.Is(err, errBoxNotFound) {
+			return nil, err
 		}
+	} else if !errors.Is(err, errBoxNotFound) {
+		return nil, err
 	}
 
 	if info.Timescale > 0 {
@@ -67,10 +73,32 @@ func ParseMP4(filename string) (*MP4Info, error) {
 	return info, nil
 }
 
+var errBoxNotFound = errors.New("box not found")
+var errEBMLElementNotFound = errors.New("EBML element not found")
+
 type boxInfo struct {
-	offset  uint64
-	size    uint64
-	boxType string
+	offset     uint64
+	size       uint64
+	headerSize uint64
+	boxType    string
+}
+
+func mediaRangeEnd(r io.ReadSeeker, start, size uint64) (uint64, error) {
+	pos, err := r.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return 0, err
+	}
+	end, err := r.Seek(0, io.SeekEnd)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := r.Seek(pos, io.SeekStart); err != nil {
+		return 0, err
+	}
+	if end < 0 || start > uint64(end) || size > uint64(end)-start {
+		return 0, io.ErrUnexpectedEOF
+	}
+	return start + size, nil
 }
 
 func findBox(r io.ReadSeeker, targetType string) (*boxInfo, error) {
@@ -80,7 +108,7 @@ func findBox(r io.ReadSeeker, targetType string) (*boxInfo, error) {
 	for {
 		box, err := readBoxHeader(r)
 		if err == io.EOF {
-			return nil, errors.New("box not found")
+			return nil, errBoxNotFound
 		}
 		if err != nil {
 			return nil, err
@@ -95,25 +123,33 @@ func findBox(r io.ReadSeeker, targetType string) (*boxInfo, error) {
 }
 
 func findBoxInBox(r io.ReadSeeker, parent *boxInfo, targetType string) (*boxInfo, error) {
-	dataStart := parent.offset + 8
-	if _, err := r.Seek(int64(dataStart), io.SeekStart); err != nil {
+	parentEnd, err := mediaRangeEnd(r, parent.offset, parent.size)
+	if err != nil {
 		return nil, err
 	}
-	parentEnd := parent.offset + parent.size
+	if parent.headerSize < 8 || parent.headerSize > parent.size {
+		return nil, errors.New("invalid box header size")
+	}
+	if _, err := r.Seek(int64(parent.offset+parent.headerSize), io.SeekStart); err != nil {
+		return nil, err
+	}
 	for {
-		currentPos, err := r.Seek(0, io.SeekCurrent)
+		pos, err := r.Seek(0, io.SeekCurrent)
 		if err != nil {
 			return nil, err
 		}
-		if uint64(currentPos) >= parentEnd {
-			return nil, errors.New("box not found in parent")
+		if uint64(pos) == parentEnd {
+			return nil, errBoxNotFound
+		}
+		if pos < 0 || uint64(pos) > parentEnd || parentEnd-uint64(pos) < 8 {
+			return nil, io.ErrUnexpectedEOF
 		}
 		box, err := readBoxHeader(r)
-		if err == io.EOF {
-			return nil, errors.New("box not found in parent")
-		}
 		if err != nil {
 			return nil, err
+		}
+		if box.size > parentEnd-box.offset {
+			return nil, io.ErrUnexpectedEOF
 		}
 		if box.boxType == targetType {
 			return box, nil
@@ -129,59 +165,89 @@ func readBoxHeader(r io.ReadSeeker) (*boxInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	header := make([]byte, 8)
-	if _, err := io.ReadFull(r, header); err != nil {
+	if offset < 0 {
+		return nil, errors.New("negative box offset")
+	}
+	var header [8]byte
+	if _, err := io.ReadFull(r, header[:]); err != nil {
 		return nil, err
 	}
-	size := uint64(binary.BigEndian.Uint32(header[0:4]))
-	boxType := string(header[4:8])
+	size := uint64(binary.BigEndian.Uint32(header[:4]))
+	headerSize := uint64(8)
 	if size == 1 {
-		extSize := make([]byte, 8)
-		if _, err := io.ReadFull(r, extSize); err != nil {
+		var extended [8]byte
+		if _, err := io.ReadFull(r, extended[:]); err != nil {
 			return nil, err
 		}
-		size = binary.BigEndian.Uint64(extSize)
+		size = binary.BigEndian.Uint64(extended[:])
+		headerSize = 16
+	} else if size == 0 {
+		pos, err := r.Seek(0, io.SeekCurrent)
+		if err != nil {
+			return nil, err
+		}
+		end, err := r.Seek(0, io.SeekEnd)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := r.Seek(pos, io.SeekStart); err != nil {
+			return nil, err
+		}
+		if end < offset {
+			return nil, io.ErrUnexpectedEOF
+		}
+		size = uint64(end - offset)
 	}
-	return &boxInfo{offset: uint64(offset), size: size, boxType: boxType}, nil
+	if size < headerSize {
+		return nil, errors.New("box size is smaller than its header")
+	}
+	if _, err := mediaRangeEnd(r, uint64(offset), size); err != nil {
+		return nil, err
+	}
+	return &boxInfo{offset: uint64(offset), size: size, headerSize: headerSize, boxType: string(header[4:])}, nil
 }
 
 func parseMvhd(r io.ReadSeeker, box *boxInfo, info *MP4Info) error {
-	if _, err := r.Seek(int64(box.offset+8), io.SeekStart); err != nil {
+	if box.headerSize < 8 || box.headerSize > box.size {
+		return errors.New("invalid box header size")
+	}
+	if _, err := r.Seek(int64(box.offset+box.headerSize), io.SeekStart); err != nil {
 		return err
 	}
+	payload := io.LimitReader(r, int64(box.size-box.headerSize))
 	versionFlags := make([]byte, 4)
-	if _, err := io.ReadFull(r, versionFlags); err != nil {
+	if _, err := io.ReadFull(payload, versionFlags); err != nil {
 		return err
 	}
 	version := versionFlags[0]
 	switch version {
 	case 0:
 		skip := make([]byte, 8)
-		if _, err := io.ReadFull(r, skip); err != nil {
+		if _, err := io.ReadFull(payload, skip); err != nil {
 			return err
 		}
 		timescaleBuf := make([]byte, 4)
-		if _, err := io.ReadFull(r, timescaleBuf); err != nil {
+		if _, err := io.ReadFull(payload, timescaleBuf); err != nil {
 			return err
 		}
 		info.Timescale = binary.BigEndian.Uint32(timescaleBuf)
 		durationBuf := make([]byte, 4)
-		if _, err := io.ReadFull(r, durationBuf); err != nil {
+		if _, err := io.ReadFull(payload, durationBuf); err != nil {
 			return err
 		}
 		info.Duration = int64(binary.BigEndian.Uint32(durationBuf))
 	case 1:
 		skip := make([]byte, 16)
-		if _, err := io.ReadFull(r, skip); err != nil {
+		if _, err := io.ReadFull(payload, skip); err != nil {
 			return err
 		}
 		timescaleBuf := make([]byte, 4)
-		if _, err := io.ReadFull(r, timescaleBuf); err != nil {
+		if _, err := io.ReadFull(payload, timescaleBuf); err != nil {
 			return err
 		}
 		info.Timescale = binary.BigEndian.Uint32(timescaleBuf)
 		durationBuf := make([]byte, 8)
-		if _, err := io.ReadFull(r, durationBuf); err != nil {
+		if _, err := io.ReadFull(payload, durationBuf); err != nil {
 			return err
 		}
 		info.Duration = int64(binary.BigEndian.Uint64(durationBuf))
@@ -190,11 +256,15 @@ func parseMvhd(r io.ReadSeeker, box *boxInfo, info *MP4Info) error {
 }
 
 func parseTkhd(r io.ReadSeeker, box *boxInfo, info *MP4Info) error {
-	if _, err := r.Seek(int64(box.offset+8), io.SeekStart); err != nil {
+	if box.headerSize < 8 || box.headerSize > box.size {
+		return errors.New("invalid box header size")
+	}
+	if _, err := r.Seek(int64(box.offset+box.headerSize), io.SeekStart); err != nil {
 		return err
 	}
+	payload := io.LimitReader(r, int64(box.size-box.headerSize))
 	versionFlags := make([]byte, 4)
-	if _, err := io.ReadFull(r, versionFlags); err != nil {
+	if _, err := io.ReadFull(payload, versionFlags); err != nil {
 		return err
 	}
 	version := versionFlags[0]
@@ -206,17 +276,17 @@ func parseTkhd(r io.ReadSeeker, box *boxInfo, info *MP4Info) error {
 	}
 	skipBytes += 52
 	skip := make([]byte, skipBytes)
-	if _, err := io.ReadFull(r, skip); err != nil {
+	if _, err := io.ReadFull(payload, skip); err != nil {
 		return err
 	}
 	widthBuf := make([]byte, 4)
-	if _, err := io.ReadFull(r, widthBuf); err != nil {
+	if _, err := io.ReadFull(payload, widthBuf); err != nil {
 		return err
 	}
 	widthFixed := binary.BigEndian.Uint32(widthBuf)
 	info.Width = widthFixed >> 16
 	heightBuf := make([]byte, 4)
-	if _, err := io.ReadFull(r, heightBuf); err != nil {
+	if _, err := io.ReadFull(payload, heightBuf); err != nil {
 		return err
 	}
 	heightFixed := binary.BigEndian.Uint32(heightBuf)
@@ -256,7 +326,9 @@ func ParseMKV(filename string) (*MKVInfo, error) {
 		return nil, fmt.Errorf("segment not found: %w", err)
 	}
 
-	_ = parseMKVInfo(f, segmentDataOffset, segmentSize, info)
+	if err := parseMKVInfo(f, segmentDataOffset, segmentSize, info); err != nil && !errors.Is(err, errEBMLElementNotFound) {
+		return nil, fmt.Errorf("failed to parse info: %w", err)
+	}
 
 	if err := parseMKVTracks(f, segmentDataOffset, segmentSize, info); err != nil {
 		return nil, fmt.Errorf("failed to parse tracks: %w", err)
@@ -280,13 +352,28 @@ func verifyEBMLHeader(r io.ReadSeeker) error {
 }
 
 func findEBMLElementData(r io.ReadSeeker, targetID uint32) (uint64, uint64, error) {
-	if _, err := r.Seek(0, io.SeekStart); err != nil {
+	end, err := r.Seek(0, io.SeekEnd)
+	if err != nil {
+		return 0, 0, err
+	}
+	if end < 0 {
+		return 0, 0, io.ErrUnexpectedEOF
+	}
+	return findEBMLElementInRange(r, 0, uint64(end), targetID)
+}
+
+func findEBMLElementInRange(r io.ReadSeeker, startOffset, rangeSize uint64, targetID uint32) (uint64, uint64, error) {
+	endOffset, err := mediaRangeEnd(r, startOffset, rangeSize)
+	if err != nil {
+		return 0, 0, err
+	}
+	if _, err := r.Seek(int64(startOffset), io.SeekStart); err != nil {
 		return 0, 0, err
 	}
 	for {
-		elementID, size, err := readEBMLElementHeader(r)
+		elementID, size, err := readEBMLElementWithin(r, endOffset)
 		if err == io.EOF {
-			return 0, 0, errors.New("element not found")
+			return 0, 0, errEBMLElementNotFound
 		}
 		if err != nil {
 			return 0, 0, err
@@ -304,34 +391,38 @@ func findEBMLElementData(r io.ReadSeeker, targetID uint32) (uint64, uint64, erro
 	}
 }
 
-func findEBMLElementInRange(r io.ReadSeeker, startOffset, rangeSize uint64, targetID uint32) (uint64, uint64, error) {
-	if _, err := r.Seek(int64(startOffset), io.SeekStart); err != nil {
+func readEBMLElementWithin(r io.ReadSeeker, end uint64) (uint32, uint64, error) {
+	pos, err := r.Seek(0, io.SeekCurrent)
+	if err != nil {
 		return 0, 0, err
 	}
-	endOffset := startOffset + rangeSize
-	for {
-		currentPos, err := r.Seek(0, io.SeekCurrent)
-		if err != nil {
-			return 0, 0, err
-		}
-		if uint64(currentPos) >= endOffset {
-			return 0, 0, errors.New("element not found in range")
-		}
-		elementID, size, err := readEBMLElementHeader(r)
-		if err == io.EOF {
-			return 0, 0, errors.New("element not found in range")
-		}
-		if err != nil {
-			return 0, 0, err
-		}
-		dataOffset, _ := r.Seek(0, io.SeekCurrent)
-		if elementID == targetID {
-			return uint64(dataOffset), size, nil
-		}
-		if _, err := r.Seek(int64(size), io.SeekCurrent); err != nil {
-			return 0, 0, err
-		}
+	if pos < 0 || end > math.MaxInt64 || uint64(pos) > end {
+		return 0, 0, io.ErrUnexpectedEOF
 	}
+	if uint64(pos) == end {
+		return 0, 0, io.EOF
+	}
+	id, size, err := readEBMLElementHeader(io.LimitReader(r, int64(end)-pos))
+	if err == io.EOF {
+		err = io.ErrUnexpectedEOF
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	pos, err = r.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return 0, 0, err
+	}
+	if size == math.MaxUint64 {
+		if id != idSegment && id != 0x1F43B675 {
+			return 0, 0, errors.New("unknown size on unsupported EBML element")
+		}
+		size = end - uint64(pos)
+	}
+	if size > end-uint64(pos) {
+		return 0, 0, io.ErrUnexpectedEOF
+	}
+	return id, size, nil
 }
 
 func readEBMLElementHeader(r io.Reader) (uint32, uint64, error) {
@@ -396,6 +487,9 @@ func readEBMLElementHeader(r io.Reader) (uint32, uint64, error) {
 		}
 		size = (size << 8) | uint64(b)
 	}
+	if size == (uint64(1)<<(7*sizeLength))-1 {
+		size = math.MaxUint64
+	}
 	return elementID, size, nil
 }
 
@@ -408,16 +502,12 @@ func parseMKVInfo(r io.ReadSeeker, segmentOffset, segmentSize uint64, info *MKVI
 	if _, err := r.Seek(int64(infoOffset), io.SeekStart); err != nil {
 		return err
 	}
-	infoEnd := infoOffset + infoSize
+	infoEnd, err := mediaRangeEnd(r, infoOffset, infoSize)
+	if err != nil {
+		return err
+	}
 	for {
-		currentPos, err := r.Seek(0, io.SeekCurrent)
-		if err != nil {
-			return err
-		}
-		if uint64(currentPos) >= infoEnd {
-			break
-		}
-		elementID, size, err := readEBMLElementHeader(r)
+		elementID, size, err := readEBMLElementWithin(r, infoEnd)
 		if err == io.EOF {
 			break
 		}
@@ -426,17 +516,36 @@ func parseMKVInfo(r io.ReadSeeker, segmentOffset, segmentSize uint64, info *MKVI
 		}
 		switch elementID {
 		case idTimecodeScale:
-			data := make([]byte, size)
-			if _, err := io.ReadFull(r, data); err != nil {
+			if size > 8 {
+				return errors.New("invalid EBML integer size")
+			}
+			var data [8]byte
+			if _, err := io.ReadFull(r, data[:size]); err != nil {
 				return err
 			}
-			timecodeScale = readUInt(data)
+			value := readUInt(data[:size])
+			if value == 0 {
+				return errors.New("zero MKV timecode scale")
+			}
+			timecodeScale = value
 		case idDuration:
-			data := make([]byte, size)
-			if _, err := io.ReadFull(r, data); err != nil {
+			if size != 0 && size != 4 && size != 8 {
+				return errors.New("invalid EBML float size")
+			}
+			var data [8]byte
+			if _, err := io.ReadFull(r, data[:size]); err != nil {
 				return err
 			}
-			duration := readFloat(data)
+			var duration float64
+			switch size {
+			case 4:
+				duration = float64(math.Float32frombits(binary.BigEndian.Uint32(data[:4])))
+			case 8:
+				duration = math.Float64frombits(binary.BigEndian.Uint64(data[:]))
+			}
+			if duration < 0 || math.IsNaN(duration) || math.IsInf(duration, 0) {
+				return errors.New("invalid MKV duration")
+			}
 			info.Duration = (duration * float64(timecodeScale)) / 1000000.0
 		default:
 			if _, err := r.Seek(int64(size), io.SeekCurrent); err != nil {
@@ -455,16 +564,12 @@ func parseMKVTracks(r io.ReadSeeker, segmentOffset, segmentSize uint64, info *MK
 	if _, err := r.Seek(int64(tracksOffset), io.SeekStart); err != nil {
 		return err
 	}
-	tracksEnd := tracksOffset + tracksSize
+	tracksEnd, err := mediaRangeEnd(r, tracksOffset, tracksSize)
+	if err != nil {
+		return err
+	}
 	for {
-		currentPos, err := r.Seek(0, io.SeekCurrent)
-		if err != nil {
-			return err
-		}
-		if uint64(currentPos) >= tracksEnd {
-			break
-		}
-		elementID, size, err := readEBMLElementHeader(r)
+		elementID, size, err := readEBMLElementWithin(r, tracksEnd)
 		if err == io.EOF {
 			break
 		}
@@ -472,8 +577,18 @@ func parseMKVTracks(r io.ReadSeeker, segmentOffset, segmentSize uint64, info *MK
 			return err
 		}
 		if elementID == idTrackEntry {
-			if err := parseMKVTrackEntry(r, size, info); err == nil && info.Width > 0 {
+			entryStart, err := r.Seek(0, io.SeekCurrent)
+			if err != nil {
+				return err
+			}
+			if err := parseMKVTrackEntry(r, size, info); err != nil {
+				return err
+			}
+			if info.Width > 0 {
 				return nil
+			}
+			if _, err := r.Seek(entryStart+int64(size), io.SeekStart); err != nil {
+				return err
 			}
 		} else {
 			if _, err := r.Seek(int64(size), io.SeekCurrent); err != nil {
@@ -489,17 +604,13 @@ func parseMKVTrackEntry(r io.ReadSeeker, trackEntrySize uint64, info *MKVInfo) e
 	if err != nil {
 		return err
 	}
-	trackEnd := uint64(startPos) + trackEntrySize
+	trackEnd, err := mediaRangeEnd(r, uint64(startPos), trackEntrySize)
+	if err != nil {
+		return err
+	}
 	isVideoTrack := false
 	for {
-		currentPos, err := r.Seek(0, io.SeekCurrent)
-		if err != nil {
-			return err
-		}
-		if uint64(currentPos) >= trackEnd {
-			break
-		}
-		elementID, size, err := readEBMLElementHeader(r)
+		elementID, size, err := readEBMLElementWithin(r, trackEnd)
 		if err == io.EOF {
 			break
 		}
@@ -507,11 +618,14 @@ func parseMKVTrackEntry(r io.ReadSeeker, trackEntrySize uint64, info *MKVInfo) e
 			return err
 		}
 		if elementID == idTrackType {
-			data := make([]byte, size)
-			if _, err := io.ReadFull(r, data); err != nil {
+			if size > 8 {
+				return errors.New("invalid EBML integer size")
+			}
+			var data [8]byte
+			if _, err := io.ReadFull(r, data[:size]); err != nil {
 				return err
 			}
-			trackType := readUInt(data)
+			trackType := readUInt(data[:size])
 			if trackType == 1 {
 				isVideoTrack = true
 			}
@@ -523,9 +637,6 @@ func parseMKVTrackEntry(r io.ReadSeeker, trackEntrySize uint64, info *MKVInfo) e
 			}
 		}
 	}
-	if !isVideoTrack {
-		return errors.New("not a video track")
-	}
 	return nil
 }
 
@@ -535,19 +646,13 @@ func parseMKVVideo(r io.ReadSeeker, videoSize uint64, info *MKVInfo) error {
 		return err
 	}
 
-	videoEnd := uint64(startPos) + videoSize
+	videoEnd, err := mediaRangeEnd(r, uint64(startPos), videoSize)
+	if err != nil {
+		return err
+	}
 
 	for {
-		currentPos, err := r.Seek(0, io.SeekCurrent)
-		if err != nil {
-			return err
-		}
-
-		if uint64(currentPos) >= videoEnd {
-			break
-		}
-
-		elementID, size, err := readEBMLElementHeader(r)
+		elementID, size, err := readEBMLElementWithin(r, videoEnd)
 		if err == io.EOF {
 			break
 		}
@@ -556,20 +661,23 @@ func parseMKVVideo(r io.ReadSeeker, videoSize uint64, info *MKVInfo) error {
 		}
 
 		switch elementID {
-		case idPixelWidth:
-			data := make([]byte, size)
-			if _, err := io.ReadFull(r, data); err != nil {
+		case idPixelWidth, idPixelHeight:
+			if size > 8 {
+				return errors.New("invalid EBML integer size")
+			}
+			var data [8]byte
+			if _, err := io.ReadFull(r, data[:size]); err != nil {
 				return err
 			}
-			info.Width = uint32(readUInt(data))
-
-		case idPixelHeight:
-			data := make([]byte, size)
-			if _, err := io.ReadFull(r, data); err != nil {
-				return err
+			value := readUInt(data[:size])
+			if value > math.MaxUint32 {
+				return errors.New("MKV dimension out of range")
 			}
-			info.Height = uint32(readUInt(data))
-
+			if elementID == idPixelWidth {
+				info.Width = uint32(value)
+			} else {
+				info.Height = uint32(value)
+			}
 		default:
 			// Skip unknown elements
 			if _, err := r.Seek(int64(size), io.SeekCurrent); err != nil {
@@ -595,18 +703,6 @@ func readUInt(data []byte) uint64 {
 		result = (result << 8) | uint64(b)
 	}
 	return result
-}
-
-// readFloat reads an EBML float (4 or 8 bytes)
-func readFloat(data []byte) float64 {
-	if len(data) == 4 {
-		bits := binary.BigEndian.Uint32(data)
-		return float64(math.Float32frombits(bits))
-	} else if len(data) == 8 {
-		bits := binary.BigEndian.Uint64(data)
-		return math.Float64frombits(bits)
-	}
-	return 0
 }
 
 func ParseM4A(filename string) (*AudioInfo, error) {
@@ -655,6 +751,8 @@ func parseMP4Internal(f *os.File) (*MP4Info, error) {
 		if err := parseMvhd(f, mvhdBox, info); err != nil {
 			return nil, fmt.Errorf("failed to parse mvhd: %w", err)
 		}
+	} else if !errors.Is(err, errBoxNotFound) {
+		return nil, err
 	}
 
 	if info.Timescale > 0 {
@@ -665,12 +763,16 @@ func parseMP4Internal(f *os.File) (*MP4Info, error) {
 }
 
 func parseMdhd(r io.ReadSeeker, box *boxInfo, info *AudioInfo) error {
-	if _, err := r.Seek(int64(box.offset+8), io.SeekStart); err != nil {
+	if box.headerSize < 8 || box.headerSize > box.size {
+		return errors.New("invalid box header size")
+	}
+	if _, err := r.Seek(int64(box.offset+box.headerSize), io.SeekStart); err != nil {
 		return err
 	}
+	payload := io.LimitReader(r, int64(box.size-box.headerSize))
 
 	versionFlags := make([]byte, 4)
-	if _, err := io.ReadFull(r, versionFlags); err != nil {
+	if _, err := io.ReadFull(payload, versionFlags); err != nil {
 		return err
 	}
 
@@ -683,12 +785,12 @@ func parseMdhd(r io.ReadSeeker, box *boxInfo, info *AudioInfo) error {
 	}
 
 	skip := make([]byte, skipBytes)
-	if _, err := io.ReadFull(r, skip); err != nil {
+	if _, err := io.ReadFull(payload, skip); err != nil {
 		return err
 	}
 
 	sampleRateBuf := make([]byte, 4)
-	if _, err := io.ReadFull(r, sampleRateBuf); err != nil {
+	if _, err := io.ReadFull(payload, sampleRateBuf); err != nil {
 		return err
 	}
 	info.SampleRate = binary.BigEndian.Uint32(sampleRateBuf)
