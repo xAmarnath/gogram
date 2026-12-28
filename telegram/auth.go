@@ -712,8 +712,13 @@ func (q *QrToken) WaitLogin(timeout ...int32) error {
 	QrResponseSwitch:
 		switch req := resp.(type) {
 		case *AuthLoginTokenMigrateTo:
-			q.client.SwitchDc(int(req.DcID))
+			if err := q.client.SwitchDc(int(req.DcID)); err != nil {
+				return err
+			}
 			resp, err = q.client.AuthImportLoginToken(req.Token)
+			if MatchError(err, "SESSION_PASSWORD_NEEDED") {
+				resp, err = q.handleQrPasswordAuth()
+			}
 			if err != nil {
 				return err
 			}

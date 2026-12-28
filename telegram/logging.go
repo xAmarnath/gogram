@@ -469,7 +469,37 @@ func (w *simpleLoggerWrapper) SetJSONMode(enabled bool) Logger { return w }
 func (w *simpleLoggerWrapper) Flush() error                    { return nil }
 func (w *simpleLoggerWrapper) Close() error                    { return nil }
 func (w *simpleLoggerWrapper) Clone() Logger                   { return w }
-func (w *simpleLoggerWrapper) CloneInternal() *utils.Logger    { return utils.NewLogger("") }
+
+func (w *simpleLoggerWrapper) CloneInternal() *utils.Logger {
+	return utils.NewLogger("").SetLevel(utils.TraceLevel).SetOutput(io.Discard).AddHook(func(entry *utils.LogEntry) {
+		if LogLevel(entry.Level) < w.simple.GetLevel() {
+			return
+		}
+		msg := entry.Message
+		if entry.Prefix != "" {
+			msg = "[" + entry.Prefix + "] " + msg
+		}
+		if len(entry.Fields) > 0 {
+			msg += fmt.Sprint(" ", entry.Fields)
+		}
+		if entry.Error != nil {
+			if msg != "" {
+				msg += " "
+			}
+			msg += "error=" + entry.Error.Error()
+		}
+		switch entry.Level {
+		case utils.TraceLevel, utils.DebugLevel:
+			w.simple.Debug(msg)
+		case utils.InfoLevel:
+			w.simple.Info(msg)
+		case utils.WarnLevel:
+			w.simple.Warn(msg)
+		default:
+			w.simple.Error(msg)
+		}
+	})
+}
 
 func (w *simpleLoggerWrapper) Trace(msg any, args ...any) {
 	if w.simple.GetLevel() <= TraceLevel {
