@@ -1,17 +1,23 @@
-name: Go TL Parser
+name: Go TL Parser v2
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "v2" ]
   pull_request:
-    branches: [ "master" ]
+    branches: [ "v2" ]
   workflow_dispatch:
   schedule:
-        - cron: '0 */3 * * *'
+    - cron: '0 0 */2 * *'
+
+concurrency:
+  group: tlparser-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
 
   build:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
@@ -21,19 +27,25 @@ jobs:
       with:
         go-version-file: go.mod
 
-    - name: Build & Run TL Parser
-      run: cd ./internal/cmd/tlgen && go run . --doc
+    - name: Generate TL code and documentation
+      working-directory: internal/cmd/tlgen
+      run: go run . --source tdesktop --doc -f
 
-    - name: Lint
-      run: gofmt -l -s -w .
+    - name: Format generated code
+      run: gofmt -w telegram/*_gen.go telegram/const.go
+
+    - name: Test generated code
+      run: go test ./...
 
     - uses: stefanzweifel/git-auto-commit-action@v5
+      if: github.event_name != 'pull_request' && github.ref == 'refs/heads/v2'
       with:
         commit_message: "tlgen: update TL schema files"
         commit_options: "--no-verify"
         repository: .
-        commit_user_name: AmarnathCJD
-        commit_user_email: 72609355+AmarnathCJD@users.noreply.github.com
-        commit_author: AmarnathCJD <72609355+AmarnathCJD+@users.noreply.github.com>
+        file_pattern: 'schemes/api.tl telegram/*_gen.go telegram/const.go README.md'
+        commit_user_name: xAmarnath
+        commit_user_email: 75058759+xAmarnath@users.noreply.github.com
+        commit_author: xAmarnath <75058759+xAmarnath@users.noreply.github.com>
 
 
