@@ -197,11 +197,17 @@ func extractGroupCall(upd Updates) InputGroupCall {
 	}
 	switch v := upd.(type) {
 	case *UpdatesObj:
-		if v != nil { return scan(v.Updates) }
+		if v != nil {
+			return scan(v.Updates)
+		}
 	case *UpdatesCombined:
-		if v != nil { return scan(v.Updates) }
+		if v != nil {
+			return scan(v.Updates)
+		}
 	case *UpdateShort:
-		if v != nil { return scan([]Update{v.Update}) }
+		if v != nil {
+			return scan([]Update{v.Update})
+		}
 	}
 	return nil
 }

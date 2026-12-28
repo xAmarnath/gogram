@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
@@ -712,6 +713,13 @@ func (c *Client) GetSendableMedia(mediaFile any, attr *MediaMetadata) (InputMedi
 
 func (c *Client) getSendableMedia(mediaFile any, attributes *MediaMetadata) (InputMedia, error) {
 	attr := getValue(attributes, &MediaMetadata{})
+	ctx := context.Background()
+	if attr.Upload != nil {
+		ctx = rootCtx(attr.Upload.Ctx)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	ttl := attr.TTL
 	spoiler := attr.Spoiler
 	var thumbnail InputFile
@@ -884,7 +892,10 @@ mediaTypeSwitch:
 		} else {
 			mediaAttributes := getValueSlice(attr.Attributes, []DocumentAttribute{&DocumentAttributeFilename{FileName: fileName}})
 			attributedFileName := ""
-			mediaAttributes, dur, err := GatherMediaMetadata(getValue(attr.FileAbsPath, fileName), mediaAttributes)
+			mediaAttributes, dur, err := GatherMediaMetadata(getValue(attr.FileAbsPath, fileName), mediaAttributes, ctx)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			if err != nil {
 				c.Log.WithError(err).Debug("gathering media metadata")
 			}
@@ -897,7 +908,10 @@ mediaTypeSwitch:
 			}
 
 			if thumbnail == nil && !attr.DisableThumb && MimeTypes.IsStreamable(mimeType) {
-				thumbFile, err := c.gatherVideoThumb(getValue(attr.FileAbsPath, fileName), dur)
+				thumbFile, err := c.gatherVideoThumb(getValue(attr.FileAbsPath, fileName), dur, ctx)
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
 				if err != nil {
 					c.Log.WithError(err).Debug("gathering video thumb")
 				} else {
@@ -1123,7 +1137,33 @@ func convertPoll(poll *MessageMediaPoll) *InputMediaPoll {
 	return newPoll
 }
 
-func GatherMediaMetadata(path string, attrs []DocumentAttribute) ([]DocumentAttribute, int64, error) {
+func GatherMediaMetadata(path string, attrs []DocumentAttribute, contexts ...context.Context) ([]DocumentAttribute, int64, error) {
+	ctx := rootCtx(getVariadic(contexts, context.Background()))
+	if err := ctx.Err(); err != nil {
+		return attrs, 0, err
+	}
+	if filepath.Ext(path) == ".gif" {
+		attrs = append(attrs, &DocumentAttributeAnimated{})
+	}
+	for _, attr := range attrs {
+		switch a := attr.(type) {
+		case *DocumentAttributeVideo:
+			if a != nil && a.W > 0 && a.H > 0 && a.Duration > 0 {
+				return attrs, int64(a.Duration), nil
+			}
+		case *DocumentAttributeAudio:
+			if a != nil && a.Duration > 0 && (a.Voice || (a.Title != "" && a.Performer != "")) {
+				if a.Voice && len(a.Waveform) == 0 {
+					wave, err := GenerateWaveformWithFFmpeg(path, ctx)
+					if err != nil {
+						return attrs, int64(a.Duration), err
+					}
+					a.Waveform = wave
+				}
+				return attrs, int64(a.Duration), nil
+			}
+		}
+	}
 	var dur float64
 
 	if _, err := exec.LookPath("ffprobe"); err != nil {
@@ -1156,7 +1196,7 @@ func GatherMediaMetadata(path string, attrs []DocumentAttribute) ([]DocumentAttr
 
 			if dur > 0 || width > 0 || height > 0 {
 				for _, attr := range attrs {
-					if att, ok := attr.(*DocumentAttributeVideo); ok {
+					if att, ok := attr.(*DocumentAttributeVideo); ok && att != nil {
 						att.W = getValue(att.W, int32(width))
 						att.H = getValue(att.H, int32(height))
 						att.Duration = getValue(att.Duration, dur)
@@ -1209,7 +1249,7 @@ func GatherMediaMetadata(path string, attrs []DocumentAttribute) ([]DocumentAttr
 				dur = float64(audioDur) / 1000.0
 
 				for _, attr := range attrs {
-					if att, ok := attr.(*DocumentAttributeAudio); ok {
+					if att, ok := attr.(*DocumentAttributeAudio); ok && att != nil {
 						att.Performer = getValue(att.Performer, performer)
 						att.Title = getValue(att.Title, title)
 						att.Duration = getValue(att.Duration, int32(dur))
@@ -1235,9 +1275,11 @@ func GatherMediaMetadata(path string, attrs []DocumentAttribute) ([]DocumentAttr
 			height int64
 		)
 
-		cmd := exec.Command("ffprobe", "-v", "error", "-show_entries", "format=duration:stream=width:stream=height", "-of", "default=noprint_wrappers=1:nokey=1", path)
+		cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-show_entries", "format=duration:stream=width:stream=height", "-of", "default=noprint_wrappers=1:nokey=1", path)
 		out, err := cmd.Output()
-
+		if ctx.Err() != nil {
+			return attrs, 0, ctx.Err()
+		}
 		if err != nil {
 			return attrs, 0, fmt.Errorf("gathering video metadata: %w", err)
 		}
@@ -1263,7 +1305,7 @@ func GatherMediaMetadata(path string, attrs []DocumentAttribute) ([]DocumentAttr
 		}
 
 		for _, attr := range attrs {
-			if att, ok := attr.(*DocumentAttributeVideo); ok {
+			if att, ok := attr.(*DocumentAttributeVideo); ok && att != nil {
 				att.W = getValue(att.W, int32(width))
 				att.H = getValue(att.H, int32(height))
 				att.Duration = getValue(att.Duration, dur)
@@ -1280,60 +1322,45 @@ func GatherMediaMetadata(path string, attrs []DocumentAttribute) ([]DocumentAttr
 		})
 	}
 
-	if filepath.Ext(path) == ".gif" {
-		attrs = append(attrs, &DocumentAttributeAnimated{})
-	}
-
 	if MimeTypes.IsAudioFile(path) {
 		var (
 			performer string
 			title     string
 		)
 
-		cmd := exec.Command("ffprobe", "-v", "error", "-show_entries", "format_tags=artist,title", "-of", "json", path)
+		cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-show_entries", "format=duration:format_tags=artist,title", "-of", "json", path)
 		out, err := cmd.Output()
-
-		cmd_duration := exec.Command("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path)
-		out_duration, err_duration := cmd_duration.Output()
-
-		if err == nil {
-			type ProbeMeta struct {
-				Format struct {
-					Tags struct {
-						Title  string `json:"title"`
-						Artist string `json:"artist"`
-					} `json:"tags"`
-				} `json:"format"`
-			}
-
-			var meta ProbeMeta
-			if err := json.Unmarshal(out, &meta); err == nil {
-				performer = meta.Format.Tags.Artist
-				title = meta.Format.Tags.Title
-			}
-
-			if performer == "" {
-				performer = "Unknown"
-			}
-
-			if title == "" {
-				title = strings.Replace(filepath.Base(path), filepath.Ext(path), "", 1)
+		if ctx.Err() != nil {
+			return attrs, 0, ctx.Err()
+		}
+		if err != nil {
+			return attrs, 0, fmt.Errorf("gathering audio metadata: %w", err)
+		}
+		var meta struct {
+			Format struct {
+				Duration string
+				Tags     struct{ Title, Artist string }
 			}
 		}
-
-		if err_duration == nil {
-			dur, _ = strconv.ParseFloat(strings.TrimSpace(string(out_duration)), 64)
+		if err := json.Unmarshal(out, &meta); err != nil {
+			return attrs, 0, fmt.Errorf("decoding audio metadata: %w", err)
 		}
+		performer = getValue(meta.Format.Tags.Artist, "Unknown")
+		title = getValue(meta.Format.Tags.Title, strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
+		dur, _ = strconv.ParseFloat(meta.Format.Duration, 64)
 
 		for _, attr := range attrs {
-			if att, ok := attr.(*DocumentAttributeAudio); ok {
+			if att, ok := attr.(*DocumentAttributeAudio); ok && att != nil {
 				att.Performer = getValue(att.Performer, performer)
 				att.Title = getValue(att.Title, title)
 				att.Duration = getValue(att.Duration, int32(dur))
-				if att.Voice {
-					wave, err := GenerateWaveformWithFFmpeg(path)
+				if att.Voice && len(att.Waveform) == 0 {
+					wave, err := GenerateWaveformWithFFmpeg(path, ctx)
 					if err == nil {
 						att.Waveform = wave
+					}
+					if ctx.Err() != nil {
+						return attrs, 0, ctx.Err()
 					}
 				}
 				return attrs, int64(getValue(att.Duration, int32(dur))), nil
@@ -1351,66 +1378,69 @@ func GatherMediaMetadata(path string, attrs []DocumentAttribute) ([]DocumentAttr
 	return attrs, int64(dur), nil
 }
 
-func GenerateWaveformWithFFmpeg(filename string) ([]byte, error) {
-	cmd := exec.Command("ffmpeg",
-		"-i", filename,
-		"-f", "s16le",
-		"-ac", "1",
-		"-ar", "16000",
-		"-",
-	)
-
-	var out bytes.Buffer
-	cmd.Stdout = &out
-
+func GenerateWaveformWithFFmpeg(filename string, contexts ...context.Context) ([]byte, error) {
+	ctx := rootCtx(getVariadic(contexts, context.Background()))
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	pcm, err := os.CreateTemp("", "gogram-waveform-*.pcm")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { pcm.Close(); os.Remove(pcm.Name()) }()
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-i", filename, "-f", "s16le", "-ac", "1", "-ar", "16000", "-")
+	cmd.Stdout = pcm
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, err
 	}
-
-	samples := make([]int16, out.Len()/2)
-	if err := binary.Read(&out, binary.LittleEndian, &samples); err != nil {
+	info, err := pcm.Stat()
+	if err != nil {
 		return nil, err
 	}
-
-	waveform := generateWaveformData(samples, 100)
+	if info.Size()%2 != 0 {
+		return nil, io.ErrUnexpectedEOF
+	}
+	if _, err := pcm.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	var buffer [32 * 1024]byte
+	waveform := make([]byte, 100)
+	samples := info.Size() / 2
+	quotient, extra, remainder := samples/100, samples%100, int64(0)
+	for i := range waveform {
+		count := quotient
+		remainder += extra
+		if remainder >= 100 {
+			count++
+			remainder -= 100
+		}
+		peak := 0
+		for count > 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			n := min(count, int64(len(buffer)/2))
+			if _, err := io.ReadFull(pcm, buffer[:n*2]); err != nil {
+				return nil, err
+			}
+			for j := 0; j < int(n)*2; j += 2 {
+				value := int(int16(binary.LittleEndian.Uint16(buffer[j : j+2])))
+				if value < 0 {
+					value = -value
+				}
+				peak = max(peak, value)
+			}
+			count -= n
+		}
+		waveform[i] = byte(peak * 31 / 32768)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return packWaveform(waveform), nil
-}
-
-func generateWaveformData(samples []int16, bars int) []byte {
-	if len(samples) == 0 || bars <= 0 {
-		return make([]byte, max(bars, 0))
-	}
-
-	waveform := make([]byte, bars)
-	start, remainder := 0, 0
-	quotient, extra := len(samples)/bars, len(samples)%bars
-
-	for i := range bars {
-		end := start + quotient
-		if remainder >= bars-extra {
-			end++
-			remainder -= bars - extra
-		} else {
-			remainder += extra
-		}
-
-		maxAmplitude := 0
-		for j := start; j < end; j++ {
-			abs := int(samples[j])
-			if abs < 0 {
-				abs = -abs
-			}
-			if abs > maxAmplitude {
-				maxAmplitude = abs
-			}
-		}
-
-		normalized := min(int(float64(maxAmplitude)/32768.0*31.0), 31)
-		waveform[i] = byte(normalized)
-		start = end
-	}
-
-	return waveform
 }
 
 func packWaveform(waveform []byte) []byte {
@@ -1424,7 +1454,11 @@ func packWaveform(waveform []byte) []byte {
 	return result[:len(result)-1]
 }
 
-func (c *Client) gatherVideoThumb(path string, duration int64) (InputFile, error) {
+func (c *Client) gatherVideoThumb(path string, duration int64, contexts ...context.Context) (InputFile, error) {
+	ctx := rootCtx(getVariadic(contexts, context.Background()))
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if duration == 0 {
 		duration = 2
 	}
@@ -1437,11 +1471,14 @@ func (c *Client) gatherVideoThumb(path string, duration int64) (InputFile, error
 	thumbPath := filepath.Join(thumbDir, "thumb.png")
 
 	if MimeTypes.IsAudioFile(path) {
-		cmd := exec.Command("ffmpeg", "-i", path, "-vf", "scale=200:100:force_original_aspect_ratio=increase,thumbnail", "-frames:v", "1", thumbPath)
+		cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-i", path, "-vf", "scale=200:100:force_original_aspect_ratio=increase,thumbnail", "-frames:v", "1", thumbPath)
 		if _, err := cmd.CombinedOutput(); err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			return nil, fmt.Errorf("gathering audio thumb: %w", err)
 		}
-		return c.UploadFile(thumbPath)
+		return c.UploadFile(thumbPath, &UploadOptions{Ctx: ctx})
 	}
 
 	getPosition := func(duration int64) int64 {
@@ -1455,12 +1492,15 @@ func (c *Client) gatherVideoThumb(path string, duration int64) (InputFile, error
 		return int64(rand.IntN(limit) + 1)
 	}
 
-	cmd := exec.Command("ffmpeg", "-ss", strconv.FormatInt(getPosition(duration), 10), "-i", path, "-vframes", "1", thumbPath)
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-ss", strconv.FormatInt(getPosition(duration), 10), "-i", path, "-vframes", "1", thumbPath)
 	if _, err := cmd.Output(); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, fmt.Errorf("gathering video thumb: %w", err)
 	}
 
-	return c.UploadFile(thumbPath)
+	return c.UploadFile(thumbPath, &UploadOptions{Ctx: ctx})
 }
 
 // ResolveUsername resolves a username to a user or chat Peer
