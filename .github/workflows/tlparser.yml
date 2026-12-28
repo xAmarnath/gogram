@@ -6,8 +6,6 @@ on:
   pull_request:
     branches: [ "v2" ]
   workflow_dispatch:
-  schedule:
-    - cron: '0 0 */2 * *'
 
 concurrency:
   group: tlparser-${{ github.ref }}
