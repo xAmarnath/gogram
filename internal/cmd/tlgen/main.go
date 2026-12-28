@@ -48,7 +48,29 @@ func main() {
 	var aeq AEQ
 	hasFlags := false
 	tuiMode := false
-	for _, arg := range os.Args {
+	var source string
+	sourceSet := false
+	for i := 1; i < len(os.Args); i++ {
+		arg := os.Args[i]
+		if arg == "--help" || arg == "-h" {
+			fmt.Println(helpMsg)
+			fmt.Println("Usage\n  tlgen [--source tgscheme|tdlib|tdesktop] [--doc] [-f]\n  tlgen --gen [--doc]\n  tlgen --tui\n  tlgen <schema> <output-directory>")
+			return
+		}
+		if arg == "--source" || strings.HasPrefix(arg, "--source=") {
+			if arg == "--source" {
+				if i+1 >= len(os.Args) {
+					fmt.Fprintln(os.Stderr, "--source requires tgscheme, tdlib or tdesktop")
+					os.Exit(2)
+				}
+				i++
+				source = os.Args[i]
+			} else {
+				source = strings.TrimPrefix(arg, "--source=")
+			}
+			sourceSet, hasFlags = true, true
+			continue
+		}
 		if arg == "-f" {
 			aeq.Force = true
 			hasFlags = true
@@ -73,6 +95,23 @@ func main() {
 		}
 	}
 
+	if sourceSet {
+		selected, ok := map[string]string{
+			"tgscheme": API_SOURCES[0],
+			"tdlib":    API_SOURCES[1],
+			"tdesktop": API_SOURCES[2],
+		}[strings.ToLower(source)]
+		if !ok {
+			fmt.Fprintf(os.Stderr, "unknown schema source %q, choose tgscheme, tdlib or tdesktop\n", source)
+			os.Exit(2)
+		}
+		if aeq.Gen {
+			fmt.Fprintln(os.Stderr, "--source selects a remote schema, --gen uses the local schema")
+			os.Exit(2)
+		}
+		API_SOURCES = []string{selected}
+	}
+
 	if tuiMode {
 		startTUI()
 		return
@@ -83,12 +122,13 @@ func main() {
 		return
 	}
 
-	if len(os.Args) == 0 || len(os.Args) == 1 || len(os.Args) == 2 || aeq.D || aeq.Force {
+	if len(os.Args) == 0 || len(os.Args) == 1 || len(os.Args) == 2 || aeq.D || aeq.Force || sourceSet {
 		if aeq.Gen {
 			log.Println("INFO: Starting generation from local schema file")
 			if err := root(tlLOC, desLOC, aeq.D, getAPILayerFromFile(tlLOC)); err != nil {
 				log.Printf("ERROR: Generation failed: %s\n", err)
 				fmt.Fprintf(os.Stderr, "%s\n", err)
+				os.Exit(1)
 			} else {
 				log.Println("INFO: Generation completed successfully")
 				fmt.Println("Generation completed - Generated code in", desLOC)
@@ -114,6 +154,9 @@ func main() {
 		if err != nil {
 			log.Printf("WARN: %v\n", err)
 			fmt.Println(err)
+			if aeq.Force {
+				os.Exit(1)
+			}
 			return
 		}
 
@@ -140,6 +183,7 @@ func main() {
 			if err := root(tlLOC, desLOC, aeq.D, rlayer); err != nil {
 				log.Printf("ERROR: Update generation failed: %s\n", err)
 				fmt.Fprintf(os.Stderr, "%s\n", err)
+				os.Exit(1)
 			} else {
 				log.Println("INFO: Update completed successfully")
 				fmt.Println("Update completed - Generated code in", desLOC)

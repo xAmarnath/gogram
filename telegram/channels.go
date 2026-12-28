@@ -188,12 +188,11 @@ func (c *Client) joinChannelByPeer(channel any) (*Channel, error) {
 		return nil, err
 	}
 	if chat, ok := channel.(*InputPeerChannel); ok {
-		result, err := c.ChannelsJoinChannel(&InputChannelObj{ChannelID: chat.ChannelID, AccessHash: chat.AccessHash})
+		result, err := c.MakeRequest(context.Background(), &ChannelsJoinChannelParams{Channel: &InputChannelObj{ChannelID: chat.ChannelID, AccessHash: chat.AccessHash}})
 		if err != nil {
 			if !MatchError(err, "USER_ALREADY_PARTICIPANT") {
 				return nil, err
 			}
-
 			channel, err := c.ChannelsGetChannels([]InputChannel{&InputChannelObj{ChannelID: chat.ChannelID, AccessHash: chat.AccessHash}})
 			if err != nil {
 				return nil, err
