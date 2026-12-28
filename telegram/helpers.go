@@ -1381,15 +1381,17 @@ func generateWaveformData(samples []int16, bars int) []byte {
 		return make([]byte, max(bars, 0))
 	}
 
-	samplesPerBar := max(len(samples)/bars, 1)
 	waveform := make([]byte, bars)
+	start, remainder := 0, 0
+	quotient, extra := len(samples)/bars, len(samples)%bars
 
 	for i := range bars {
-		start := i * samplesPerBar
-		end := min(start+samplesPerBar, len(samples))
-
-		if start >= len(samples) {
-			break
+		end := start + quotient
+		if remainder >= bars-extra {
+			end++
+			remainder -= bars - extra
+		} else {
+			remainder += extra
 		}
 
 		maxAmplitude := 0
@@ -1405,6 +1407,7 @@ func generateWaveformData(samples []int16, bars int) []byte {
 
 		normalized := min(int(float64(maxAmplitude)/32768.0*31.0), 31)
 		waveform[i] = byte(normalized)
+		start = end
 	}
 
 	return waveform
@@ -1426,8 +1429,12 @@ func (c *Client) gatherVideoThumb(path string, duration int64) (InputFile, error
 		duration = 2
 	}
 
-	thumbPath := path + ".png"
-	defer os.Remove(thumbPath)
+	thumbDir, err := os.MkdirTemp("", "gogram-thumb-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(thumbDir)
+	thumbPath := filepath.Join(thumbDir, "thumb.png")
 
 	if MimeTypes.IsAudioFile(path) {
 		cmd := exec.Command("ffmpeg", "-i", path, "-vf", "scale=200:100:force_original_aspect_ratio=increase,thumbnail", "-frames:v", "1", thumbPath)
