@@ -321,16 +321,7 @@ func (c *Client) clientWarnings(config ClientConfig) error {
 		c.Log.Debug("running in no-updates mode; update handlers will not be called")
 	}
 	if !doesSessionFileExist(config.Session) && config.StringSession == "" && (c.AppID() == 0 || c.AppHash() == "") {
-		if c.AppID() == 0 {
-			fmt.Print("app id is empty, fetch from api.telegram.org? (y/n): ")
-			if !utils.AskForConfirmation() {
-				return errors.New("your app id is empty, please provide it")
-			} else {
-				c.ScrapeAppConfig()
-			}
-		} else {
-			return errors.New("your app id or app hash is empty, please provide them")
-		}
+		return errors.New("AppID and AppHash must be provided when no session is available")
 	}
 	if config.AppHash == "" {
 		c.Log.Debug("AppHash not provided; some features may be unavailable")

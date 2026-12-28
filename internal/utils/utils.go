@@ -355,12 +355,6 @@ func OrDefault[T comparable](val, def T) T {
 	return val
 }
 
-func AskForConfirmation() bool {
-	var response string
-	_, _ = fmt.Scanln(&response)
-	return response == "y" || response == "Y"
-}
-
 func FmtMethod(data tl.Object) string {
 	if data == nil {
 		return "nil"

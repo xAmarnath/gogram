@@ -7,15 +7,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
-	"io"
-	"math"
-	"net/http"
-	"net/url"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -26,11 +20,8 @@ import (
 )
 
 var (
-	botTokenRegex   = regexp.MustCompile(`^\d{8,10}:[A-Za-z0-9_-]{35}$`)
-	phoneRegex      = regexp.MustCompile(`^\+?[1-9]\d{6,14}$`)
-	appIDRegex      = regexp.MustCompile(`<label for="app_id".*?>.*?</label>\s*<div.*?>\s*<span.*?><strong>(\d+)</strong></span>`)
-	appHashRegex    = regexp.MustCompile(`<label for="app_hash".*?>.*?</label>\s*<div.*?>\s*<span.*?>([a-fA-F0-9]+)</span>`)
-	hiddenHashRegex = regexp.MustCompile(`<input type="hidden" name="hash" value="([a-fA-F0-9]+)"\/>`)
+	botTokenRegex = regexp.MustCompile(`^\d{8,10}:[A-Za-z0-9_-]{35}$`)
+	phoneRegex    = regexp.MustCompile(`^\+?[1-9]\d{6,14}$`)
 )
 
 // ConnectBot connects to telegram using bot token
@@ -460,171 +451,6 @@ func (c *Client) verifyPassword(password string) (AuthAuthorization, error) {
 	}
 
 	return c.AuthCheckPassword(inputPassword)
-}
-
-type ScrapeConfig struct {
-	PhoneNum          string
-	WebCodeCallback   func() (string, error)
-	CreateIfNotExists bool
-	HTTPTimeout       time.Duration
-}
-
-func (c *Client) ScrapeAppConfig(config ...*ScrapeConfig) (int32, string, bool, error) {
-	var conf = getVariadic(config, &ScrapeConfig{
-		CreateIfNotExists: true,
-		HTTPTimeout:       10 * time.Second,
-	})
-
-	if conf.PhoneNum == "" {
-		fmt.Printf("Enter phone number (with country code [+1xxx]): ")
-		fmt.Scanln(&conf.PhoneNum)
-	}
-
-	conf.PhoneNum = cleanPhoneNumber(conf.PhoneNum)
-	if !phoneRegex.MatchString(conf.PhoneNum) {
-		return 0, "", false, errors.New("invalid phone number format")
-	}
-
-	if conf.WebCodeCallback == nil {
-		conf.WebCodeCallback = func() (string, error) {
-			fmt.Printf("Enter received web login code: ")
-			var password string
-			fmt.Scanln(&password)
-			return password, nil
-		}
-	}
-
-	customClient := &http.Client{
-		Timeout: conf.HTTPTimeout,
-	}
-
-	formData := url.Values{}
-	formData.Set("phone", conf.PhoneNum)
-
-	reqCode, err := http.NewRequest("POST", "https://my.telegram.org/auth/send_password", strings.NewReader(formData.Encode()))
-	if err != nil {
-		return 0, "", false, err
-	}
-
-	reqCode.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-	respCode, err := customClient.Do(reqCode)
-	if err != nil || respCode.StatusCode != 200 {
-		return 0, "", false, err
-	}
-	defer respCode.Body.Close()
-
-	var result struct {
-		RandomHash string `json:"random_hash"`
-	}
-
-	if err := json.NewDecoder(respCode.Body).Decode(&result); err != nil {
-		return 0, "", false, fmt.Errorf("too many requests, try again later: %w", err)
-	}
-
-	code, err := conf.WebCodeCallback()
-	if err != nil {
-		return 0, "", false, err
-	}
-
-	loginData := url.Values{}
-	loginData.Set("phone", conf.PhoneNum)
-	loginData.Set("random_hash", result.RandomHash)
-	loginData.Set("password", code)
-
-	reqLogin, err := http.NewRequest("POST", "https://my.telegram.org/auth/login", strings.NewReader(loginData.Encode()))
-	if err != nil {
-		return 0, "", false, err
-	}
-
-	reqLogin.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-	respLogin, err := customClient.Do(reqLogin)
-	if err != nil || respLogin.StatusCode != 200 {
-		return 0, "", false, err
-	}
-	defer respLogin.Body.Close()
-
-	cookies := respLogin.Cookies()
-	ALREADY_TRIED_CREATION := false
-
-BackToAppsPage:
-	reqScrape, err := http.NewRequest("GET", "https://my.telegram.org/apps", nil)
-	if err != nil {
-		return 0, "", false, err
-	}
-
-	for _, cookie := range cookies {
-		reqScrape.AddCookie(cookie)
-	}
-
-	respScrape, err := customClient.Do(reqScrape)
-	if err != nil || respScrape.StatusCode != 200 {
-		return 0, "", false, err
-	}
-	defer respScrape.Body.Close()
-
-	body, err := io.ReadAll(respScrape.Body)
-	if err != nil {
-		return 0, "", false, err
-	}
-
-	appID := appIDRegex.FindStringSubmatch(string(body))
-	appHash := appHashRegex.FindStringSubmatch(string(body))
-
-	if len(appID) < 2 || len(appHash) < 2 || strings.Contains(string(body), "Create new application") && !ALREADY_TRIED_CREATION {
-		ALREADY_TRIED_CREATION = true
-		hiddenHash := hiddenHashRegex.FindStringSubmatch(string(body))
-		if len(hiddenHash) < 2 {
-			return 0, "", false, errors.New("creation hash not found, try manual creation")
-		}
-
-		appRandomSuffix := make([]byte, 8)
-		_, err := rand.Read(appRandomSuffix)
-
-		if err != nil {
-			return 0, "", false, err
-		}
-
-		suffix := string(appRandomSuffix)
-		createAppData := url.Values{}
-		createAppData.Set("hash", hiddenHash[1])
-		createAppData.Set("app_title", "AppForGogram"+suffix)
-		createAppData.Set("app_shortname", "gogramapp"+suffix)
-		createAppData.Set("app_platform", "android")
-		createAppData.Set("app_url", "https://gogram.fun")
-		createAppData.Set("app_desc", "ForGoGram"+suffix)
-
-		reqCreateApp, err := http.NewRequest("POST", "https://my.telegram.org/apps/create", strings.NewReader(createAppData.Encode()))
-		if err != nil {
-			return 0, "", false, err
-		}
-
-		reqCreateApp.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-		for _, cookie := range cookies {
-			reqCreateApp.AddCookie(cookie)
-		}
-
-		respCreateApp, err := customClient.Do(reqCreateApp)
-		if err != nil || respCreateApp.StatusCode != 200 {
-			return 0, "", false, err
-		}
-		respCreateApp.Body.Close()
-
-		goto BackToAppsPage
-	}
-
-	appIdNum, err := strconv.Atoi(appID[1])
-	if err != nil {
-		return 0, "", false, err
-	}
-
-	if appIdNum > math.MaxInt32 || appIdNum < math.MinInt32 {
-		return 0, "", false, errors.New("app id is out of range")
-	}
-
-	return int32(appIdNum), appHash[1], true, nil
 }
 
 func (c *Client) AcceptTOS() (bool, error) {
