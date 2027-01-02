@@ -74,8 +74,8 @@ func EncryptInPlace(msg, authKey []byte, decode bool) (out []byte, msgKey [16]by
 	}
 	msgKey = messageKey(authKey, out, decode)
 	aesKey, aesIV := aesKeys(msgKey[:], authKey, decode)
-	c, err := NewCipher(aesKey[:], aesIV[:])
-	if err != nil {
+	var c Cipher
+	if err := c.init(aesKey[:], aesIV[:]); err != nil {
 		return nil, msgKey, err
 	}
 	if err := c.DoAES256IGEencrypt(out, out); err != nil {
@@ -97,8 +97,8 @@ func decrypt(msg, authKey, msgKey []byte, decode bool) ([]byte, error) {
 	}
 	aesKey, aesIV := aesKeys(msgKey, authKey, decode)
 
-	c, err := NewCipher(aesKey[:], aesIV[:])
-	if err != nil {
+	var c Cipher
+	if err := c.init(aesKey[:], aesIV[:]); err != nil {
 		return nil, err
 	}
 
@@ -111,16 +111,16 @@ func decrypt(msg, authKey, msgKey []byte, decode bool) ([]byte, error) {
 }
 
 func doAES256IGEencrypt(data, out, key, iv []byte) error {
-	c, err := NewCipher(key, iv)
-	if err != nil {
+	var c Cipher
+	if err := c.init(key, iv); err != nil {
 		return err
 	}
 	return c.DoAES256IGEencrypt(data, out)
 }
 
 func doAES256IGEdecrypt(data, out, key, iv []byte) error {
-	c, err := NewCipher(key, iv)
-	if err != nil {
+	var c Cipher
+	if err := c.init(key, iv); err != nil {
 		return err
 	}
 	return c.DoAES256IGEdecrypt(data, out)
@@ -283,13 +283,6 @@ func aesKeysV1(msgKey, authKey []byte, decode bool) (aesKey, aesIv [32]byte) {
 	return aesKey, aesIv
 }
 
-// It returns the ciphertext and msg_key (128-bit).
-// computeSecretChatAesKeyIV computes AES key and IV for secret chat encryption (MTProto 2.0)
-func computeSecretChatAesKeyIV(msgKey, key []byte, isOriginator bool) (aesKey, aesIV []byte) {
-	k, iv := aesKeys(msgKey, key, !isOriginator)
-	return k[:], iv[:]
-}
-
 func encryptV1(plaintext, authKey []byte, decode bool) (out, msgKey []byte, _ error) {
 	if len(authKey) != 256 {
 		return nil, nil, ErrKeySize
@@ -314,8 +307,8 @@ func encryptV1(plaintext, authKey []byte, decode bool) (out, msgKey []byte, _ er
 		}
 	}
 
-	c, err := NewCipher(aesKey[:], aesIV[:])
-	if err != nil {
+	var c Cipher
+	if err := c.init(aesKey[:], aesIV[:]); err != nil {
 		return nil, nil, err
 	}
 
@@ -386,11 +379,11 @@ func EncryptMessageMTProto(key []byte, plaintext []byte, isOriginator bool) (msg
 	msgKey = msgKeyLarge[8:24]
 
 	// Compute AES key and IV (MTProto 2.0)
-	aesKey, aesIV := computeSecretChatAesKeyIV(msgKey, key, isOriginator)
+	aesKey, aesIV := aesKeys(msgKey, key, !isOriginator)
 
 	// Encrypt using AES-256-IGE
-	cipher, err := NewCipher(aesKey, aesIV)
-	if err != nil {
+	var cipher Cipher
+	if err := cipher.init(aesKey[:], aesIV[:]); err != nil {
 		return nil, nil, err
 	}
 
@@ -413,11 +406,11 @@ func DecryptMessageMTProto(key []byte, msgKey []byte, encrypted []byte, isOrigin
 	}
 
 	// Compute AES key and IV (MTProto 2.0)
-	aesKey, aesIV := computeSecretChatAesKeyIV(msgKey, key, isOriginator)
+	aesKey, aesIV := aesKeys(msgKey, key, !isOriginator)
 
 	// Decrypt using AES-256-IGE
-	cipher, err := NewCipher(aesKey, aesIV)
-	if err != nil {
+	var cipher Cipher
+	if err := cipher.init(aesKey[:], aesIV[:]); err != nil {
 		return nil, err
 	}
 
@@ -457,8 +450,5 @@ func DecryptMessageMTProto(key []byte, msgKey []byte, encrypted []byte, isOrigin
 		return nil, fmt.Errorf("padding length %d out of [12,1024]", pad)
 	}
 
-	plaintext = make([]byte, length)
-	copy(plaintext, decrypted[4:4+length])
-
-	return plaintext, nil
+	return decrypted[4 : 4+length : 4+length], nil
 }

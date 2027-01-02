@@ -154,24 +154,31 @@ func gcd64(a, b uint64) uint64 {
 	return a
 }
 
-// mulmod computes (a * b) % mod using 128-bit intermediate via bits.Mul64.
-func mulmod(a, b, mod uint64) uint64 {
-	hi, lo := bits.Mul64(a, b)
-	_, r := bits.Div64(hi, lo, mod)
-	return r
-}
+// montgomery multiplies modulo an odd n without division. Operands and results
+// are below n and carry a factor of 2^64 mod n.
+type montgomery struct{ n, inv uint64 } // inv = n^-1 mod 2^64
 
-// f(x) = (x*x + c) % n
-func fStep(x, c, n uint64) uint64 {
-	x = mulmod(x, x, n)
-	c %= n
-	if x >= n-c {
-		return x - (n - c)
+func newMontgomery(n uint64) montgomery {
+	inv := n // correct to 3 bits; each Newton step doubles that
+	for range 5 {
+		inv *= 2 - n*inv
 	}
-	return x + c
+	return montgomery{n, inv}
 }
 
-// factorizeU64 factors a 64-bit integer using Pollard's Rho (Brent variant).
+func (m montgomery) mul(a, b uint64) uint64 {
+	hi, lo := bits.Mul64(a, b)
+	q, _ := bits.Mul64(lo*m.inv, m.n)
+	r, borrow := bits.Sub64(hi, q, 0)
+	return r + m.n&-borrow
+}
+
+func (m montgomery) add(a, b uint64) uint64 {
+	r, borrow := bits.Sub64(a, m.n-b, 0)
+	return r + m.n&-borrow
+}
+
+// factorizeU64 splits n with Pollard's rho.
 // Returns (p, q) with p <= q, or (0, 0) on failure (extremely unlikely for 62-bit n).
 func factorizeU64(n uint64) (uint64, uint64) {
 	if n%2 == 0 {
@@ -180,82 +187,49 @@ func factorizeU64(n uint64) (uint64, uint64) {
 	if n < 3 {
 		return 1, n
 	}
-
-	const maxIterPerTry = 1000000
-
-	for c := uint64(1); c < 32; c++ {
-		// Brent's Pollard-rho parameters
-		y := uint64(2)
-		m := uint64(128)
-		g := uint64(1)
-		r := uint64(1)
-		q := uint64(1)
-
-		iter := 0
-
-		for g == 1 && iter < maxIterPerTry {
-			x := y
-			for i := uint64(0); i < r && iter < maxIterPerTry; i++ {
-				y = fStep(y, c, n)
-				iter++
-			}
-
-			k := uint64(0)
-			for k < r && g == 1 && iter < maxIterPerTry {
-				ys := y
-				limit := min(r-k, m)
-
-				for range limit {
-					y = fStep(y, c, n)
-					var diff uint64
-					if x > y {
-						diff = x - y
-					} else {
-						diff = y - x
-					}
-					if diff == 0 {
-						q = 0
-						iter++
-						break
-					}
-					q = mulmod(q, diff, n)
-					iter++
-					if iter >= maxIterPerTry {
-						break
-					}
-				}
-
-				if q != 0 {
-					g = gcd64(q, n)
-				} else {
-					// q == 0 means we multiplied by something divisible by n,
-					// fall back to simple gcd on |x - ys|
-					var diff uint64
-					if x > ys {
-						diff = x - ys
-					} else {
-						diff = ys - x
-					}
-					g = gcd64(diff, n)
-				}
-
-				k += limit
-			}
-
-			r <<= 1
+	m := newMontgomery(n)
+	one := -n % n // 2^64 mod n represents 1
+	c := one
+	for range 31 {
+		if g := m.rho(m.add(one, one), c); g != 1 && g != n {
+			return min(g, n/g), max(g, n/g)
 		}
-
-		if g == n || g == 1 {
-			continue
-		}
-
-		p := g
-		q = n / g
-		if p > q {
-			p, q = q, p
-		}
-		return p, q
+		c = m.add(c, one)
 	}
-
 	return 0, 0
+}
+
+// rho runs Brent's cycle search on y -> y*y + c and returns a divisor of n.
+// The result is 1 if the step limit is reached and n if all factors met at once.
+func (m montgomery) rho(y, c uint64) uint64 {
+	const batch, maxSteps = 512, 1 << 20
+	step := func(y uint64) uint64 { return m.add(m.mul(y, y), c) }
+	diff := func(x, y uint64) uint64 { return max(x, y) - min(x, y) }
+
+	product := uint64(1)
+	for r := 1; r < maxSteps; r *= 2 {
+		x := y
+		for range r {
+			y = step(y)
+		}
+		for k := 0; k < r; k += batch {
+			start := y
+			for range min(batch, r-k) {
+				y = step(y)
+				product = m.mul(product, diff(x, y))
+			}
+			g := gcd64(product, m.n)
+			if g == m.n {
+				// Every factor was met inside this batch. Replay it to split them.
+				for g = 1; g == 1; {
+					start = step(start)
+					g = gcd64(diff(x, start), m.n)
+				}
+			}
+			if g != 1 {
+				return g
+			}
+		}
+	}
+	return 1
 }

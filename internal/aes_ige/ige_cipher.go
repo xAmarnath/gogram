@@ -6,81 +6,119 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/sha256"
-	"encoding/binary"
+	"crypto/subtle"
 	"fmt"
+	"unsafe"
 )
 
+// Cipher is AES in infinite garble extension mode:
+//
+//	c[i] = E(p[i] ^ c[i-1]) ^ p[i-1]
+//	p[i] = D(c[i] ^ p[i-1]) ^ c[i-1]
+//
+// Both directions are out[i] = F(in[i] ^ out[i-1]) ^ in[i-1], so they share
+// their kernels and differ in the block function F and the roles of the state.
 type Cipher struct {
+	useAsm             bool // keys holds the schedule, otherwise block does
 	block              cipher.Block
-	previousCiphertext [2]uint64
-	previousPlaintext  [2]uint64
+	keys               roundKeys
+	previousCiphertext [aes.BlockSize]byte
+	previousPlaintext  [aes.BlockSize]byte
 }
 
 func NewCipher(key, iv []byte) (*Cipher, error) {
-	if len(iv) != 2*aes.BlockSize {
-		return nil, fmt.Errorf("IGE IV must be 32 bytes, got %d", len(iv))
+	c := new(Cipher)
+	if err := c.init(key, iv); err != nil {
+		return nil, err
 	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, fmt.Errorf("creating new cipher: %w", err)
-	}
-	c := &Cipher{block: block}
-	c.previousCiphertext = [2]uint64{binary.LittleEndian.Uint64(iv[:8]), binary.LittleEndian.Uint64(iv[8:16])}
-	c.previousPlaintext = [2]uint64{binary.LittleEndian.Uint64(iv[16:24]), binary.LittleEndian.Uint64(iv[24:])}
 	return c, nil
+}
+
+// init lets callers keep a one-message Cipher on the stack.
+func (c *Cipher) init(key, iv []byte) error {
+	if len(iv) != 2*aes.BlockSize {
+		return fmt.Errorf("IGE IV must be 32 bytes, got %d", len(iv))
+	}
+	c.block, c.useAsm = nil, c.keys.expand(key)
+	if !c.useAsm {
+		block, err := aes.NewCipher(key)
+		if err != nil {
+			return fmt.Errorf("creating new cipher: %w", err)
+		}
+		c.block = block
+	}
+	copy(c.previousCiphertext[:], iv[:aes.BlockSize])
+	copy(c.previousPlaintext[:], iv[aes.BlockSize:])
+	return nil
 }
 
 // DoAES256IGEencrypt supports overlapping buffers.
 // A Cipher retains its chaining state and must not be used concurrently.
 func (c *Cipher) DoAES256IGEencrypt(in, out []byte) error {
-	if err := isCorrectData(in); err != nil {
+	in, out, err := prepareBuffers(in, out)
+	if err != nil {
 		return err
 	}
-	if len(out) < len(in) {
-		return fmt.Errorf("IGE output is shorter than input")
+	if c.useAsm {
+		c.keys.encrypt(&c.previousCiphertext, &c.previousPlaintext, out, in)
+	} else {
+		cryptBlocks(c.block, false, &c.previousCiphertext, &c.previousPlaintext, out, in)
 	}
-	copy(out, in)
-	in = out[:len(in)]
-	previousCiphertext, previousPlaintext := c.previousCiphertext, c.previousPlaintext
-	for i := 0; i < len(in); i += aes.BlockSize {
-		plain := [2]uint64{binary.LittleEndian.Uint64(in[i:]), binary.LittleEndian.Uint64(in[i+8:])}
-		block := out[i : i+aes.BlockSize]
-		binary.LittleEndian.PutUint64(block, plain[0]^previousCiphertext[0])
-		binary.LittleEndian.PutUint64(block[8:], plain[1]^previousCiphertext[1])
-		c.block.Encrypt(block, block)
-		previousCiphertext = [2]uint64{binary.LittleEndian.Uint64(block) ^ previousPlaintext[0], binary.LittleEndian.Uint64(block[8:]) ^ previousPlaintext[1]}
-		binary.LittleEndian.PutUint64(block, previousCiphertext[0])
-		binary.LittleEndian.PutUint64(block[8:], previousCiphertext[1])
-		previousPlaintext = plain
-	}
-	c.previousCiphertext, c.previousPlaintext = previousCiphertext, previousPlaintext
 	return nil
 }
 
 // DoAES256IGEdecrypt supports overlapping buffers.
 func (c *Cipher) DoAES256IGEdecrypt(in, out []byte) error {
-	if err := isCorrectData(in); err != nil {
+	in, out, err := prepareBuffers(in, out)
+	if err != nil {
 		return err
 	}
-	if len(out) < len(in) {
-		return fmt.Errorf("IGE output is shorter than input")
+	if c.useAsm {
+		c.keys.decrypt(&c.previousPlaintext, &c.previousCiphertext, out, in)
+	} else {
+		cryptBlocks(c.block, true, &c.previousPlaintext, &c.previousCiphertext, out, in)
 	}
-	copy(out, in)
-	in = out[:len(in)]
-	previousCiphertext, previousPlaintext := c.previousCiphertext, c.previousPlaintext
-	for i := 0; i < len(in); i += aes.BlockSize {
-		encrypted := [2]uint64{binary.LittleEndian.Uint64(in[i:]), binary.LittleEndian.Uint64(in[i+8:])}
-		block := out[i : i+aes.BlockSize]
-		binary.LittleEndian.PutUint64(block, encrypted[0]^previousPlaintext[0])
-		binary.LittleEndian.PutUint64(block[8:], encrypted[1]^previousPlaintext[1])
-		c.block.Decrypt(block, block)
-		previousPlaintext = [2]uint64{binary.LittleEndian.Uint64(block) ^ previousCiphertext[0], binary.LittleEndian.Uint64(block[8:]) ^ previousCiphertext[1]}
-		binary.LittleEndian.PutUint64(block, previousPlaintext[0])
-		binary.LittleEndian.PutUint64(block[8:], previousPlaintext[1])
-		previousCiphertext = encrypted
-	}
-	c.previousCiphertext, c.previousPlaintext = previousCiphertext, previousPlaintext
 	return nil
+}
+
+// prepareBuffers checks the lengths and trims out to match in. The kernels walk
+// forward and load each input block before storing its output, which is unsafe
+// only if out starts inside in. In that case the input is moved to out first.
+func prepareBuffers(in, out []byte) (_, _ []byte, _ error) {
+	if err := isCorrectData(in); err != nil {
+		return nil, nil, err
+	}
+	if len(out) < len(in) {
+		return nil, nil, fmt.Errorf("IGE output is shorter than input")
+	}
+	out = out[:len(in)]
+	start, end := uintptr(unsafe.Pointer(&in[0])), uintptr(unsafe.Pointer(&in[len(in)-1]))
+	if o := uintptr(unsafe.Pointer(&out[0])); o > start && o <= end {
+		copy(out, in)
+		in = out
+	}
+	return in, out, nil
+}
+
+// cryptBlocks is the portable kernel. It moves whole blocks so that the 16-byte
+// load in the AES code never has to merge two smaller stores.
+func cryptBlocks(block cipher.Block, decrypt bool, previousOut, previousIn *[aes.BlockSize]byte, out, in []byte) {
+	feedback, last := previousOut[:], *previousIn
+	for len(in) >= aes.BlockSize {
+		current := [aes.BlockSize]byte(in[:aes.BlockSize])
+		dst := out[:aes.BlockSize]
+		subtle.XORBytes(dst, current[:], feedback)
+		if decrypt {
+			block.Decrypt(dst, dst)
+		} else {
+			block.Encrypt(dst, dst)
+		}
+		subtle.XORBytes(dst, dst, last[:])
+		feedback, last = dst, current
+		in, out = in[aes.BlockSize:], out[aes.BlockSize:]
+	}
+	copy(previousOut[:], feedback)
+	*previousIn = last
 }
 
 func isCorrectData(data []byte) error {

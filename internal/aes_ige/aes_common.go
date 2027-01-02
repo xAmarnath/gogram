@@ -34,13 +34,18 @@ func EncryptAES(data []byte, key string) ([]byte, error) {
 	}
 	bs := block.BlockSize()
 
-	padded := pkcs5Padding(data, bs)
-	body := make([]byte, bs+len(padded))
-	iv := body[:bs]
+	// PKCS#5: 1 to 16 bytes, each holding the padding length.
+	padding := bs - len(data)%bs
+	body := make([]byte, bs+len(data)+padding)
+	iv, padded := body[:bs], body[bs:]
+	copy(padded, data)
+	for i := len(data); i < len(padded); i++ {
+		padded[i] = byte(padding)
+	}
 	if _, err := io.ReadFull(rand.Reader, iv); err != nil {
 		return nil, err
 	}
-	cipher.NewCBCEncrypter(block, iv).CryptBlocks(body[bs:], padded)
+	cipher.NewCBCEncrypter(block, iv).CryptBlocks(padded, padded)
 
 	mac := hmac.New(sha256.New, macKey)
 	mac.Write(aesV2Magic[:])
@@ -123,12 +128,6 @@ func DecryptAES(data []byte, key string) ([]byte, error) {
 		return nil, errors.New("decrypt: invalid padding")
 	}
 	return unpadded, nil
-}
-
-func pkcs5Padding(ciphertext []byte, blockSize int) []byte {
-	padding := blockSize - len(ciphertext)%blockSize
-	padtext := bytes.Repeat([]byte{byte(padding)}, padding)
-	return append(ciphertext, padtext...)
 }
 
 // pkcs5UnPadding validates and strips PKCS#5/#7 padding.
