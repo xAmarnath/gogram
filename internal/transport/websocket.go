@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"errors"
+
+	"github.com/xAmarnath/gogram/v2/internal/utils"
 )
 
 type wsConn struct {
@@ -250,8 +252,9 @@ func (w *wsConn) writeFrame(opcode byte, b []byte) error {
 	if err := w.conn.SetWriteDeadline(time.Now().Add(timeout)); err != nil {
 		return err
 	}
-	frame := make([]byte, 0, len(b)+14)
-	frame = append(frame, 0x80|opcode)
+	buffer := utils.AcquireBuffer(len(b) + 14)
+	defer buffer.Release()
+	frame := append(buffer.Data[:0], 0x80|opcode)
 	mask := byte(0)
 	if w.masked {
 		mask = 0x80
@@ -276,15 +279,26 @@ func (w *wsConn) writeFrame(opcode byte, b []byte) error {
 	off := len(frame)
 	frame = append(frame, b...)
 	if w.masked {
-		for i := range b {
-			frame[off+i] ^= key[i%4]
-		}
+		maskWebSocket(frame[off:], key)
 	}
 	n, err := w.conn.Write(frame)
 	if err == nil && n != len(frame) {
 		err = io.ErrShortWrite
 	}
 	return err
+}
+
+// maskWebSocket applies an RFC 6455 masking key that starts at b[0].
+func maskWebSocket(b []byte, key [4]byte) {
+	word := uint64(binary.LittleEndian.Uint32(key[:]))
+	word |= word << 32
+	for len(b) >= 8 {
+		binary.LittleEndian.PutUint64(b, binary.LittleEndian.Uint64(b)^word)
+		b = b[8:]
+	}
+	for i := range b {
+		b[i] ^= key[i%4]
+	}
 }
 
 func (w *wsConn) Read(b []byte) (int, error) {

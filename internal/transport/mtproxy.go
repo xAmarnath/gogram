@@ -325,10 +325,12 @@ func (m *mtproxyConn) fakeTlsHandshake() error {
 func (m *mtproxyConn) Write(b []byte) (int, error) {
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
-	encrypted := make([]byte, len(b))
-	m.encryptor.XORKeyStream(encrypted, b)
 
 	if !m.useFakeTls {
+		buffer := utils.AcquireBuffer(len(b))
+		defer buffer.Release()
+		encrypted := buffer.Data
+		m.encryptor.XORKeyStream(encrypted, b)
 		n, err := m.conn.Write(encrypted)
 		if err == nil && n != len(encrypted) {
 			err = io.ErrShortWrite
@@ -340,28 +342,30 @@ func (m *mtproxyConn) Write(b []byte) (int, error) {
 		return len(b), nil
 	}
 
-	var result bytes.Buffer
-	for offset := 0; offset < len(encrypted); {
-		header := []byte{0x17, 0x03, 0x03, 0x00, 0x00}
-		var payload []byte
-
-		if m.isFirstWrite && len(m.obfTag) > 0 {
-			m.isFirstWrite = false
-			end := min(offset+maxTLSPacketLength-len(m.obfTag), len(encrypted))
-			payload = append(m.obfTag, encrypted[offset:end]...)
-			offset = end
-		} else {
-			end := min(offset+maxTLSPacketLength, len(encrypted))
-			payload = encrypted[offset:end]
-			offset = end
-		}
-
-		binary.BigEndian.PutUint16(header[3:], uint16(len(payload)))
-		result.Write(header)
-		result.Write(payload)
+	// The first record also carries the obfuscation tag, which is not encrypted here.
+	var tag []byte
+	if m.isFirstWrite && len(b) > 0 {
+		m.isFirstWrite = false
+		tag = m.obfTag
+	}
+	const headerSize = 5
+	payloadSize := len(tag) + len(b)
+	records := (payloadSize + maxTLSPacketLength - 1) / maxTLSPacketLength
+	buffer := utils.AcquireBuffer(payloadSize + records*headerSize)
+	defer buffer.Release()
+	frame := buffer.Data[:0]
+	for rest := b; len(rest) > 0; {
+		n := min(maxTLSPacketLength-len(tag), len(rest))
+		frame = append(frame, 0x17, 0x03, 0x03)
+		frame = binary.BigEndian.AppendUint16(frame, uint16(len(tag)+n))
+		frame = append(frame, tag...)
+		start := len(frame)
+		frame = frame[:start+n]
+		m.encryptor.XORKeyStream(frame[start:], rest[:n])
+		rest, tag = rest[n:], nil
 	}
 
-	if err := writeProxyData(m.conn, result.Bytes()); err != nil {
+	if err := writeProxyData(m.conn, frame); err != nil {
 		_ = m.conn.Close()
 		return 0, err
 	}
@@ -395,15 +399,14 @@ func (m *mtproxyConn) Read(b []byte) (int, error) {
 				return 0, fmt.Errorf("oversized TLS record: %d", length)
 			}
 			if m.tlsBuf.Len() >= 5+length {
-				m.tlsBuf.Next(5)
-				payload := make([]byte, length)
-				m.tlsBuf.Read(payload)
-				m.decryptor.XORKeyStream(payload, payload)
-				m.readBuffer.Write(payload)
-				if m.readBuffer.Len() > 0 {
-					return m.readBuffer.Read(b)
+				payload := m.tlsBuf.Next(5 + length)[5:]
+				if length == 0 {
+					continue
 				}
-				continue
+				m.decryptor.XORKeyStream(payload, payload)
+				n := copy(b, payload)
+				m.readBuffer.Write(payload[n:])
+				return n, nil
 			}
 		}
 		if m.pendingReadErr != nil {

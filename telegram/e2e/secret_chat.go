@@ -322,12 +322,11 @@ func EncryptFile(data []byte, key, iv []byte) ([]byte, error) {
 		return nil, fmt.Errorf("failed to create cipher: %w", err)
 	}
 
-	encrypted := make([]byte, len(paddedData))
-	if err := cipher.DoAES256IGEencrypt(paddedData, encrypted); err != nil {
+	if err := cipher.DoAES256IGEencrypt(paddedData, paddedData); err != nil {
 		return nil, fmt.Errorf("failed to encrypt: %w", err)
 	}
 
-	return encrypted, nil
+	return paddedData, nil
 }
 
 // EncryptFileStream encrypts src into dst using AES-256-IGE with the given
@@ -355,10 +354,10 @@ func EncryptFileStream(dst io.Writer, src io.Reader, key, iv []byte, totalSize i
 
 	var written, readTotal int64
 	tail := make([]byte, 0, 16)
+	buf := make([]byte, chunkSize)
 
 	for {
-		inBuf := make([]byte, chunkSize)
-		n, err := io.ReadFull(src, inBuf)
+		n, err := io.ReadFull(src, buf)
 		if n > 0 {
 			readTotal += int64(n)
 		}
@@ -371,22 +370,22 @@ func EncryptFileStream(dst io.Writer, src io.Reader, key, iv []byte, totalSize i
 		}
 
 		if aligned > 0 {
-			outBuf := make([]byte, aligned)
-			if err := cipher.DoAES256IGEencrypt(inBuf[:aligned], outBuf); err != nil {
+			if err := cipher.DoAES256IGEencrypt(buf[:aligned], buf[:aligned]); err != nil {
 				return written, fmt.Errorf("encrypt block: %w", err)
 			}
-			n, err := dst.Write(outBuf)
+			// The capacity limit keeps the plaintext tail out of the writer's reach.
+			n, err := dst.Write(buf[:aligned:aligned])
 			written += int64(n)
 			if err != nil {
 				return written, fmt.Errorf("write encrypted: %w", err)
 			}
-			if n != len(outBuf) {
+			if n != aligned {
 				return written, io.ErrShortWrite
 			}
 		}
 
 		if atEOF {
-			tail = append(tail, inBuf[aligned:n]...)
+			tail = append(tail, buf[aligned:n]...)
 			break
 		}
 	}
@@ -407,16 +406,15 @@ func EncryptFileStream(dst io.Writer, src io.Reader, key, iv []byte, totalSize i
 				return written, fmt.Errorf("generate padding: %w", err)
 			}
 		}
-		out := make([]byte, len(final))
-		if err := cipher.DoAES256IGEencrypt(final, out); err != nil {
+		if err := cipher.DoAES256IGEencrypt(final, final); err != nil {
 			return written, fmt.Errorf("encrypt final block: %w", err)
 		}
-		n, err := dst.Write(out)
+		n, err := dst.Write(final)
 		written += int64(n)
 		if err != nil {
 			return written, fmt.Errorf("write final: %w", err)
 		}
-		if n != len(out) {
+		if n != len(final) {
 			return written, io.ErrShortWrite
 		}
 	}
